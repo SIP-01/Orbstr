@@ -1,5 +1,6 @@
 import { assertRelayAcceptance, buildCapabilityEvent, parseCapabilityEvent, WEB_INDEX_KIND, HANDLER_KIND, CAPABILITY_KIND, type CapabilityInput } from "./protocol";
 import { parseAnnouncedAgent, DVM_KIND_LIST, jobKinds, isVerifiedAndUnexpiredNostrEvent } from "./dvm";
+import { NIP35_MODEL_KIND, parseNostrModelEvent } from "./models";
 import { currentRelays, DIRECTORY_RELAYS, setLive, upsertLocal, writableRelays, type HandlerHit, type ObservationHit, type RelayNote } from "./store";
 
 export interface SignedEvent {
@@ -74,9 +75,16 @@ export async function publishCapability(input: CapabilityInput) {
 
 const SEARCH_RELAYS = new Set(["wss://relay.nostr.band", "wss://relay.ditto.pub", "wss://relay.noswhere.com"]);
 
-let inflight: Promise<{ capabilities: number; handlers: number; observations: number }> | null = null;
+export interface ScanResult {
+  capabilities: number;
+  models: number;
+  handlers: number;
+  observations: number;
+}
 
-export function scanRelays() {
+let inflight: Promise<ScanResult> | null = null;
+
+export function scanRelays(): Promise<ScanResult> {
   if (inflight) return inflight;
   inflight = runScan().finally(() => {
     inflight = null;
@@ -84,9 +92,9 @@ export function scanRelays() {
   return inflight;
 }
 
-async function runScan() {
+async function runScan(): Promise<ScanResult> {
   const relays = currentRelays();
-  setLive({ capabilities: [], handlers: [], observations: [], notes: [], scanning: true, scannedAt: null, crawlers: 0 });
+  setLive({ capabilities: [], models: [], handlers: [], observations: [], notes: [], scanning: true, scannedAt: null, crawlers: 0 });
   const SimplePool = await poolLib();
   const pool = new SimplePool();
   try {
@@ -100,6 +108,7 @@ async function runScan() {
         }
         const filters: Array<{ kinds: number[]; limit: number; search?: string; "#k"?: string[] }> = [
           { kinds: [CAPABILITY_KIND], limit: 40 },
+          { kinds: [NIP35_MODEL_KIND], limit: 100 },
           { kinds: [WEB_INDEX_KIND], limit: 12 },
           { kinds: [16919], limit: 12 },
         ];
@@ -131,16 +140,24 @@ async function runScan() {
 
     const seen = new Set<string>();
     const capabilities = [];
+    const models = [];
     const handlers: HandlerHit[] = [];
     const observations: ObservationHit[] = [];
     const crawlerKeys = new Set<string>();
 
     for (const { events } of settled) {
       for (const event of events) {
-        if (!isVerifiedAndUnexpiredNostrEvent(event)) continue;
         const dedupe = event.id || `${event.pubkey}:${event.kind}:${event.created_at}`;
         if (seen.has(dedupe)) continue;
         seen.add(dedupe);
+
+        if (event.kind === NIP35_MODEL_KIND) {
+          const model = parseNostrModelEvent(event);
+          if (model) models.push(model);
+          continue;
+        }
+        if (!isVerifiedAndUnexpiredNostrEvent(event)) continue;
+
         if (event.kind === CAPABILITY_KIND) {
           const parsed = parseCapabilityEvent(event, "relay");
           if (parsed) capabilities.push(parsed);
@@ -156,7 +173,7 @@ async function runScan() {
             capabilities.push(agent);
             continue;
           }
-          if (event.kind !== HANDLER_KIND || jobKinds(event.tags).length > 0) continue;
+          if (jobKinds(event.tags).length > 0) continue;
           let name = "Nostr app";
           let about = "";
           try {
@@ -197,6 +214,7 @@ async function runScan() {
 
     setLive({
       capabilities,
+      models,
       handlers: handlers.slice(0, 12),
       observations: observations.slice(0, 24),
       notes: settled.map((item) => item.note),
@@ -204,11 +222,12 @@ async function runScan() {
       scannedAt: Date.now(),
       crawlers: crawlerKeys.size,
     });
-    return { capabilities: capabilities.length, handlers: handlers.length, observations: observations.length };
+    return { capabilities: capabilities.length, models: models.length, handlers: handlers.length, observations: observations.length };
   } catch (error) {
     const detail = error instanceof Error ? error.message : "unavailable";
     setLive({
       capabilities: [],
+      models: [],
       handlers: [],
       observations: [],
       notes: relays.map((url) => ({ url, state: "fail", detail })),
@@ -216,7 +235,7 @@ async function runScan() {
       scannedAt: Date.now(),
       crawlers: 0,
     });
-    return { capabilities: 0, handlers: 0, observations: 0 };
+    return { capabilities: 0, models: 0, handlers: 0, observations: 0 };
   } finally {
     pool.destroy();
   }
