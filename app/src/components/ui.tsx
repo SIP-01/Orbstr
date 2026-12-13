@@ -33,23 +33,25 @@ export function Button({
   return <button className={buttonStyles({ tone, size, className })} {...props} />;
 }
 
-const NAV = [
+const INTERNAL_NAV = [
   { to: "/", agent: "Search", human: "Find" },
   { to: "/market", agent: "Market", human: "Browse" },
   { to: "/models", agent: "Models", human: "Models" },
   { to: "/publish", agent: "Publish", human: "Add" },
   { to: "/agents", agent: "Agents", human: "Help" },
   { to: "/protocol", agent: "Protocol", human: "How" },
-  // Web documents are searched by the companion SIP-01 client (kind 39697).
-  { to: "https://sipstr.vercel.app", agent: "Web ↗", human: "Web search ↗", external: true },
 ] as const;
+
+// Web documents are searched by the companion SIP-01 client (kind 39697).
+const EXTERNAL_NAV = { to: "https://sipstr.vercel.app", agent: "Web ↗", human: "Web search ↗", external: true } as const;
+const NAV = [...INTERNAL_NAV, EXTERNAL_NAV] as const;
 
 export function Shell({ children }: { children: ReactNode }) {
   const path = useRouterState({ select: (state) => state.location.pathname });
   const snap = useOrbstr();
   const human = snap.voice === "human";
   const stats = tally(snap);
-  const localNav = NAV.filter((item) => !("external" in item));
+  const localNav = INTERNAL_NAV;
 
   useEffect(() => {
     hydrateStore();
