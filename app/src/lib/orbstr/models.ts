@@ -61,23 +61,24 @@ function oneTag(tags: string[][], name: string): string | undefined | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
+function safeExternalHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\\.$/, "");
+  if (!host || host.includes(":") || host.startsWith("[") || /^\\d+(?:\\.\\d+){3}$/.test(host)) return false;
+  if (!host.includes(".") || host.length > 253) return false;
+  const labels = host.split(".");
+  if (labels.some((label) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) return false;
+  const reserved = new Set(["localhost", "local", "internal", "lan", "test", "example", "invalid"]);
+  const tld = labels.at(-1) ?? "";
+  if (reserved.has(tld) || host.endsWith(".home.arpa") || host.endsWith(".onion")) return false;
+  if (host === "metadata" || host === "metadata.google.internal") return false;
+  return true;
+}
+
 function safeHttpUrl(value: string): boolean {
   try {
     const url = new URL(value);
     if ((url.protocol !== "https:" && url.protocol !== "http:") || url.username || url.password) return false;
-    const host = url.hostname.toLowerCase().replace(/\.$/, "");
-    return Boolean(host) &&
-      host !== "localhost" &&
-      !host.endsWith(".localhost") &&
-      !host.endsWith(".local") &&
-      !host.endsWith(".internal") &&
-      !host.endsWith(".lan") &&
-      host !== "metadata.google.internal" &&
-      !/^127\./.test(host) &&
-      !/^10\./.test(host) &&
-      !/^192\.168\./.test(host) &&
-      !/^169\.254\./.test(host) &&
-      !/^172\.(1[6-9]|2\d|3[01])\./.test(host);
+    return safeExternalHost(url.hostname);
   } catch {
     return false;
   }
@@ -87,18 +88,7 @@ function safeTracker(value: string): boolean {
   try {
     const url = new URL(value);
     if (!["udp:", "http:", "https:"].includes(url.protocol) || url.username || url.password) return false;
-    const host = url.hostname.toLowerCase().replace(/\.$/, "");
-    return Boolean(host) &&
-      host !== "localhost" &&
-      !host.endsWith(".localhost") &&
-      !host.endsWith(".local") &&
-      !host.endsWith(".internal") &&
-      !host.endsWith(".lan") &&
-      !/^127\./.test(host) &&
-      !/^10\./.test(host) &&
-      !/^192\.168\./.test(host) &&
-      !/^169\.254\./.test(host) &&
-      !/^172\.(1[6-9]|2\d|3[01])\./.test(host);
+    return safeExternalHost(url.hostname);
   } catch {
     return false;
   }
