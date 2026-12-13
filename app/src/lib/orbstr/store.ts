@@ -29,9 +29,16 @@ export const DIRECTORY_RELAYS = [
 ];
 
 /** Read-only in the Indexstr pool. Queried, never published to. */
+/** NostrFace's primary and secondary NIP-35 event relays. */
+export const MODEL_RELAYS = [
+  "wss://relay.nostrface.co",
+  "wss://relay2.nostrface.co",
+];
+
+/** Read-only in the Indexstr pool. Queried, never published to. */
 export const READ_ONLY_RELAYS = ["wss://search.nos.today"];
 
-export const DEFAULT_RELAYS = [...SIP_RELAYS, ...DIRECTORY_RELAYS, ...READ_ONLY_RELAYS];
+export const DEFAULT_RELAYS = [...SIP_RELAYS, ...DIRECTORY_RELAYS, ...MODEL_RELAYS, ...READ_ONLY_RELAYS];
 
 export function writableRelays(relays: string[]): string[] {
   return relays.filter((url) => !READ_ONLY_RELAYS.includes(url));
