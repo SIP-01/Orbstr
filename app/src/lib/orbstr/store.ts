@@ -28,16 +28,16 @@ export const DIRECTORY_RELAYS = [
   "wss://nostr.hifish.org",
 ];
 
-/** NostrFace's primary and secondary NIP-35 event relays. */
+/** NostrFace's primary and secondary NIP-35 event relays. Read-only from Orbstr. */
 export const MODEL_RELAYS = [
   "wss://relay.nostrface.co",
   "wss://relay2.nostrface.co",
 ];
 
-/** Read-only in the Indexstr pool. Queried, never published to. */
-export const READ_ONLY_RELAYS = ["wss://search.nos.today"];
+/** Query-only relays. Orbstr never publishes capability or other events to them. */
+export const READ_ONLY_RELAYS = [...MODEL_RELAYS, "wss://search.nos.today"];
 
-export const DEFAULT_RELAYS = [...SIP_RELAYS, ...DIRECTORY_RELAYS, ...MODEL_RELAYS, ...READ_ONLY_RELAYS];
+export const DEFAULT_RELAYS = [...SIP_RELAYS, ...DIRECTORY_RELAYS, ...READ_ONLY_RELAYS];
 
 export function writableRelays(relays: string[]): string[] {
   return relays.filter((url) => !READ_ONLY_RELAYS.includes(url));
