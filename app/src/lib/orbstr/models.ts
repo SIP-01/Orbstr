@@ -62,11 +62,36 @@ function oneTag(tags: string[][], name: string): string | undefined | null {
 }
 
 function safeExternalHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/\\.$/, "");
-  if (!host || host.includes(":") || host.startsWith("[") || /^\\d+(?:\\.\\d+){3}$/.test(host)) return false;
-  if (!host.includes(".") || host.length > 253) return false;
+  let host = hostname.toLowerCase();
+  if (host.endsWith(".")) host = host.slice(0, -1);
+  if (!host || host.includes(":") || host.startsWith("[") || host.length > 253) return false;
+
+  // Reject all IPv4 literals rather than trying to maintain an incomplete
+  // list of private/reserved ranges. Model endpoints are domain names only.
+  const ipv4Parts = host.split(".");
+  if (
+    ipv4Parts.length === 4 &&
+    ipv4Parts.every((part) =>
+      part.length > 0 &&
+      part.length <= 3 &&
+      [...part].every((character) => character >= "0" && character <= "9"),
+    )
+  ) return false;
+
+  if (!host.includes(".")) return false;
   const labels = host.split(".");
-  if (labels.some((label) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) return false;
+  const validLabel = (label: string) =>
+    label.length > 0 &&
+    label.length <= 63 &&
+    !label.startsWith("-") &&
+    !label.endsWith("-") &&
+    [...label].every((character) =>
+      (character >= "a" && character <= "z") ||
+      (character >= "0" && character <= "9") ||
+      character === "-",
+    );
+  if (labels.some((label) => !validLabel(label))) return false;
+
   const reserved = new Set(["localhost", "local", "internal", "lan", "test", "example", "invalid"]);
   const tld = labels.at(-1) ?? "";
   if (reserved.has(tld) || host.endsWith(".home.arpa") || host.endsWith(".onion")) return false;
