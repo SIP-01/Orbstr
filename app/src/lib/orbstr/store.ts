@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { REFERENCE_CATALOG } from "./catalog.ts";
 import { listingKey, type Capability } from "./protocol.ts";
+import type { NostrModel } from "./models.ts";
 
 const STORAGE_KEY = "orbstr.v2";
 
@@ -94,8 +95,9 @@ export interface RelayNote {
   detail: string;
 }
 
-interface Live {
+export interface Live {
   capabilities: Capability[];
+  models: NostrModel[];
   handlers: HandlerHit[];
   observations: ObservationHit[];
   notes: RelayNote[];
@@ -116,7 +118,7 @@ const serverPersisted: Persisted = {
 };
 
 let persisted: Persisted = serverPersisted;
-let live: Live = { capabilities: [], handlers: [], observations: [], notes: [], scanning: false, scannedAt: null, crawlers: 0 };
+let live: Live = { capabilities: [], models: [], handlers: [], observations: [], notes: [], scanning: false, scannedAt: null, crawlers: 0 };
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -253,7 +255,7 @@ const SERVER_SNAPSHOT: OrbstrSnapshot = {
   voice: "agent",
   hasKey: false,
   local: [],
-  live: { capabilities: [], handlers: [], observations: [], notes: [], scanning: false, scannedAt: null, crawlers: 0 },
+  live: { capabilities: [], models: [], handlers: [], observations: [], notes: [], scanning: false, scannedAt: null, crawlers: 0 },
   catalog: REFERENCE_CATALOG,
   logins: [],
 };
