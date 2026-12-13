@@ -26,8 +26,8 @@ function signedModelEvent(overrides: {
       ["size", "1024"],
       ["file", "model.gguf", "1024"],
       ["sha256", "model.gguf", "c".repeat(64)],
-      ["tracker", "udp://tracker.example:6969/announce"],
-      ["webseed", "https://cdn.example/models/",],
+      ["tracker", "udp://tracker.example.com:6969/announce"],
+      ["webseed", "https://cdn.example.com/models/",],
       ["webseed", "https://huggingface.co/example/qwen/resolve/abc123/", "flat"],
       ["category", "openface"],
     ],
@@ -107,6 +107,25 @@ test("builds a dual-hash magnet and omits flat web seeds from BEP-19 ws paramete
   assert.match(magnet, /xt=urn:btmh:1220/);
   assert.match(magnet, /dn=example%2Fqwen-7b/);
   assert.match(magnet, /tr=udp%3A/);
-  assert.match(magnet, /ws=https%3A%2F%2Fcdn.example/);
+  assert.match(magnet, /ws=https%3A%2F%2Fcdn.example.com/);
   assert.doesNotMatch(magnet, /huggingface/);
+});
+
+test("filters local and IP-literal tracker/web-seed destinations", () => {
+  const event = signedModelEvent({
+    tags: [
+      ["title", "Safe Link Filtering"],
+      ["d", "example/safe-links"],
+      ["x", "e".repeat(40)],
+      ["tracker", "udp://127.0.0.1:6969/announce"],
+      ["tracker", "udp://[::1]:6969/announce"],
+      ["webseed", "https://localhost/files/"],
+      ["webseed", "https://192.168.1.10/files/"],
+      ["webseed", "https://cdn.example.com/files/"],
+    ],
+  });
+  const parsed = parseNostrModelEvent(event, 1_800_000_100);
+  assert.ok(parsed);
+  assert.deepEqual(parsed.trackers, []);
+  assert.deepEqual(parsed.webSeeds, [{ url: "https://cdn.example.com/files/", flat: false }]);
 });
