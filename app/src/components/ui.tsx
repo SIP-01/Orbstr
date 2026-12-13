@@ -36,6 +36,7 @@ export function Button({
 const NAV = [
   { to: "/", agent: "Search", human: "Find" },
   { to: "/market", agent: "Market", human: "Browse" },
+  { to: "/models", agent: "Models", human: "Models" },
   { to: "/publish", agent: "Publish", human: "Add" },
   { to: "/agents", agent: "Agents", human: "Help" },
   { to: "/protocol", agent: "Protocol", human: "How" },
