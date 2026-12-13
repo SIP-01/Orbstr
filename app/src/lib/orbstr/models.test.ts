@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { finalizeEvent, generateSecretKey } from "nostr-tools/pure";
 import { createNostrModelMagnet, parseNostrModelEvent } from "./models.ts";
+import { MODEL_RELAYS, writableRelays } from "./store.ts";
 
 function signedModelEvent(overrides: {
   tags?: string[][];
@@ -128,4 +129,10 @@ test("filters local and IP-literal tracker/web-seed destinations", () => {
   assert.ok(parsed);
   assert.deepEqual(parsed.trackers, []);
   assert.deepEqual(parsed.webSeeds, [{ url: "https://cdn.example.com/files/", flat: false }]);
+});
+
+test("NostrFace model relays are query-only and never receive Orbstr publications", () => {
+  const writePool = writableRelays(["wss://relay.nostrface.co", "wss://relay2.nostrface.co", "wss://relay.example.com"]);
+  assert.deepEqual(writePool, ["wss://relay.example.com"]);
+  assert.equal(MODEL_RELAYS.length, 2);
 });
