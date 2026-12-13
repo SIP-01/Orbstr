@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AgentsRouteImport } from './routes/agents'
 import { Route as MarketRouteImport } from './routes/market'
+import { Route as ModelsRouteImport } from './routes/models'
 import { Route as ProtocolRouteImport } from './routes/protocol'
 import { Route as PublishRouteImport } from './routes/publish'
 import { Route as RemoteloginsuccessRouteImport } from './routes/remoteloginsuccess'
@@ -30,6 +31,11 @@ const AgentsRoute = AgentsRouteImport.update({
 const MarketRoute = MarketRouteImport.update({
   id: '/market',
   path: '/market',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ModelsRoute = ModelsRouteImport.update({
+  id: '/models',
+  path: '/models',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProtocolRoute = ProtocolRouteImport.update({
@@ -57,6 +63,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/agents': typeof AgentsRoute
   '/market': typeof MarketRoute
+  '/models': typeof ModelsRoute
   '/protocol': typeof ProtocolRoute
   '/publish': typeof PublishRoute
   '/remoteloginsuccess': typeof RemoteloginsuccessRoute
@@ -66,6 +73,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/agents': typeof AgentsRoute
   '/market': typeof MarketRoute
+  '/models': typeof ModelsRoute
   '/protocol': typeof ProtocolRoute
   '/publish': typeof PublishRoute
   '/remoteloginsuccess': typeof RemoteloginsuccessRoute
@@ -76,6 +84,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/agents': typeof AgentsRoute
   '/market': typeof MarketRoute
+  '/models': typeof ModelsRoute
   '/protocol': typeof ProtocolRoute
   '/publish': typeof PublishRoute
   '/remoteloginsuccess': typeof RemoteloginsuccessRoute
@@ -87,6 +96,7 @@ export interface FileRouteTypes {
     | '/'
     | '/agents'
     | '/market'
+    | '/models'
     | '/protocol'
     | '/publish'
     | '/remoteloginsuccess'
@@ -96,6 +106,7 @@ export interface FileRouteTypes {
     | '/'
     | '/agents'
     | '/market'
+    | '/models'
     | '/protocol'
     | '/publish'
     | '/remoteloginsuccess'
@@ -105,6 +116,7 @@ export interface FileRouteTypes {
     | '/'
     | '/agents'
     | '/market'
+    | '/models'
     | '/protocol'
     | '/publish'
     | '/remoteloginsuccess'
@@ -115,6 +127,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AgentsRoute: typeof AgentsRoute
   MarketRoute: typeof MarketRoute
+  ModelsRoute: typeof ModelsRoute
   ProtocolRoute: typeof ProtocolRoute
   PublishRoute: typeof PublishRoute
   RemoteloginsuccessRoute: typeof RemoteloginsuccessRoute
@@ -142,6 +155,13 @@ declare module '@tanstack/react-router' {
       path: '/market'
       fullPath: '/market'
       preLoaderRoute: typeof MarketRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/models': {
+      id: '/models'
+      path: '/models'
+      fullPath: '/models'
+      preLoaderRoute: typeof ModelsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/protocol': {
@@ -179,6 +199,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AgentsRoute: AgentsRoute,
   MarketRoute: MarketRoute,
+  ModelsRoute: ModelsRoute,
   ProtocolRoute: ProtocolRoute,
   PublishRoute: PublishRoute,
   RemoteloginsuccessRoute: RemoteloginsuccessRoute,

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { REFERENCE_CATALOG } from "./catalog.ts";
 import { listingKey, type Capability } from "./protocol.ts";
+import type { NostrModel } from "./models.ts";
 
 const STORAGE_KEY = "orbstr.v2";
 
@@ -27,8 +28,14 @@ export const DIRECTORY_RELAYS = [
   "wss://nostr.hifish.org",
 ];
 
-/** Read-only in the Indexstr pool. Queried, never published to. */
-export const READ_ONLY_RELAYS = ["wss://search.nos.today"];
+/** NostrFace's primary and secondary NIP-35 event relays. Read-only from Orbstr. */
+export const MODEL_RELAYS = [
+  "wss://relay.nostrface.co",
+  "wss://relay2.nostrface.co",
+];
+
+/** Query-only relays. Orbstr never publishes capability or other events to them. */
+export const READ_ONLY_RELAYS = [...MODEL_RELAYS, "wss://search.nos.today"];
 
 export const DEFAULT_RELAYS = [...SIP_RELAYS, ...DIRECTORY_RELAYS, ...READ_ONLY_RELAYS];
 
@@ -94,8 +101,9 @@ export interface RelayNote {
   detail: string;
 }
 
-interface Live {
+export interface Live {
   capabilities: Capability[];
+  models: NostrModel[];
   handlers: HandlerHit[];
   observations: ObservationHit[];
   notes: RelayNote[];
@@ -116,7 +124,7 @@ const serverPersisted: Persisted = {
 };
 
 let persisted: Persisted = serverPersisted;
-let live: Live = { capabilities: [], handlers: [], observations: [], notes: [], scanning: false, scannedAt: null, crawlers: 0 };
+let live: Live = { capabilities: [], models: [], handlers: [], observations: [], notes: [], scanning: false, scannedAt: null, crawlers: 0 };
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -253,7 +261,7 @@ const SERVER_SNAPSHOT: OrbstrSnapshot = {
   voice: "agent",
   hasKey: false,
   local: [],
-  live: { capabilities: [], handlers: [], observations: [], notes: [], scanning: false, scannedAt: null, crawlers: 0 },
+  live: { capabilities: [], models: [], handlers: [], observations: [], notes: [], scanning: false, scannedAt: null, crawlers: 0 },
   catalog: REFERENCE_CATALOG,
   logins: [],
 };

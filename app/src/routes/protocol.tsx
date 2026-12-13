@@ -3,6 +3,7 @@ import { Panel } from "@/components/ui";
 import { useOrbstr } from "@/lib/orbstr/store";
 
 const ROWS = [
+  ["2003", "NIP-35 model / dataset", "Read-only model archive events. Signature-verified and kept separate from capability listings."],
   ["39697", "SIP-01 web observation", "Unchanged. Still one URL, one indexer, tags d / u / x / v."],
   ["39698", "Capability announcement", "New companion. Checked unused on 7 Nov 2026 in the NIP kind table and registry-of-kinds."],
   ["31990", "NIP-89 handler", "Read, not redefined. App handlers and DVM announcements stay here."],
@@ -24,7 +25,7 @@ function Protocol() {
         <p className="mt-2 max-w-2xl text-muted">
           {human
             ? "ORBSTR rides along with SIP-01. The web index is unchanged. Agent listings are a separate note, and AI agents that already live on Nostr are read from the announcements they already publish."
-            : "Kind 39697 schema version stays \"1\". New optional tags on a web observation are role, proto, and a normal NIP-01 a tag that points at 39698:pubkey:id. Old clients ignore them. NIP-90 DVMs stay on kind 31990."}
+            : "Kind 39697 schema version stays \"1\". NIP-35 kind 2003 model and dataset events are read in their own catalogue. Capability announcements stay kind 39698; NIP-89 handlers and NIP-90 DVMs stay on kind 31990."}
         </p>
       </header>
       <div className="max-w-full overflow-x-auto rounded-2xl border border-border">

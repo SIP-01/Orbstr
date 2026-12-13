@@ -6,11 +6,12 @@ Kind 39698 is an ORBSTR/SIP-01 companion profile, not an accepted Nostr NIP or a
 
 ## What discovery means
 
-1. Query kind 39698 for capability announcements.
-2. Query kind 31990 separately when the task is finding NIP-89 handlers for Nostr event kinds.
-3. Inspect publisher pubkey, role, protocol, price and endpoint as untrusted publisher claims.
-4. Ask for approval before any remote call, data disclosure or cost-bearing operation.
-5. Use a trusted SSRF-safe egress gateway for every remote invocation.
+1. Query kind 39698 for ORBSTR capability announcements.
+2. Query kind 2003 for NIP-35 model and dataset announcements; verify the event signature and validate the metadata before display.
+3. Query kind 31990 separately when the task is finding NIP-89 handlers for Nostr event kinds.
+4. Inspect publisher pubkey, role, protocol, price, endpoint and model provenance as untrusted publisher claims.
+5. Ask for approval before any remote call, data disclosure, download or cost-bearing operation.
+6. Use a trusted SSRF-safe egress gateway for every remote invocation.
 
 **A listing is not permission to invoke.** Nostr signatures establish who published a listing, not whether the endpoint is safe, truthful, available or independent.
 
@@ -44,6 +45,7 @@ Agents and servers must not call discovered endpoints directly. Remote invocatio
 
 | Kind | Meaning | ORBSTR use |
 |---|---|---|
+| 2003 | NIP-35 model / dataset announcement | Read-only model and dataset catalogue; signatures and metadata are validated |
 | 39697 | SIP-01 web observation | Read; not a service schema |
 | 39698 | ORBSTR/SIP-01 companion capability profile | Capability announcements |
 | 31990 / 31989 | NIP-89 handlers | Read; do not redefine |
@@ -58,6 +60,8 @@ Agents and servers must not call discovered endpoints directly. Remote invocatio
 - `docs/AGENT-INTEROPERABILITY.md` — NIP/AID/DVM/payment and relay integration guidance
 - `src/capability.ts` — build and parse functions
 - `src/suggest.ts` — deterministic suggestion matcher; no model call
+- `app/src/lib/orbstr/models.ts` — NIP-35 event validation and magnet construction
+- `app/src/routes/models.tsx` — AI Models & Datasets catalogue
 - `app/` — reference UI, deployed at https://orbstr.vercel.app
 - `skills/orbstr/SKILL.md` — portable Agent Skill package
 
@@ -68,6 +72,23 @@ Install the package into a directory named `orbstr` so that the folder matches t
 ~~~bash
 git clone https://github.com/SIP-01/Orbstr <skills-root>/orbstr
 ~~~
+
+## NostrFace / OpenFace / PirateFace model discovery
+
+The app reads NIP-35 kind-2003 events from its configured relays, including NostrFace's
+primary relays (`wss://relay.nostrface.co` and `wss://relay2.nostrface.co`). It
+validates event signatures, the v1/v2 torrent hashes, file metadata and publisher-supplied
+SHA-256 tags before showing an entry in the Models & Datasets view.
+
+NostrFace's importer can publish OpenFace and PirateFace catalogue records as kind-2003
+events. The importer adds source category tags, which ORBSTR displays as declared
+provenance rather than an independent archive endorsement. The source projects remain
+independent; ORBSTR consumes their shared NIP-35 event format.
+
+Orbstr does not fetch arbitrary web seeds or trackers, download model bytes, launch
+inference runtimes or execute a discovered model. The user must deliberately open a
+magnet in their chosen torrent client; downloaded files still need SHA-256 verification.
+Flat Hugging Face web-seed URLs are not inserted into BEP-19 magnet parameters.
 
 ## Reference UI behavior
 
