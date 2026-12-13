@@ -28,7 +28,6 @@ export const DIRECTORY_RELAYS = [
   "wss://nostr.hifish.org",
 ];
 
-/** Read-only in the Indexstr pool. Queried, never published to. */
 /** NostrFace's primary and secondary NIP-35 event relays. */
 export const MODEL_RELAYS = [
   "wss://relay.nostrface.co",
