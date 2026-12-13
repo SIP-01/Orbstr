@@ -16,6 +16,16 @@
   --radius-2xl: 1rem;
 }
 
+:root {
+  color-scheme: dark;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 6rem;
+}
+
 @layer base {
   button:not(:disabled),
   [role="button"]:not(:disabled) {
@@ -23,7 +33,12 @@
   }
 
   body {
-    background: var(--color-bg);
+    min-width: 320px;
+    min-height: 100vh;
+    background-color: var(--color-bg);
+    background-image:
+      radial-gradient(ellipse at 50% -18rem, rgb(214 161 90 / 9%), transparent 48rem),
+      linear-gradient(180deg, rgb(255 255 255 / 1.2%), transparent 24rem);
     color: var(--color-fg);
     font-family: var(--font-sans);
     line-height: 1.5;
@@ -33,10 +48,31 @@
     background: #d6a15a;
     color: #1a140c;
   }
+
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 3px;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: color-mix(in srgb, var(--color-muted) 75%, transparent);
+  }
+}
+
+@media (max-width: 767px) {
+  html {
+    scroll-padding-top: 5rem;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * {
-    transition: none !important;
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
