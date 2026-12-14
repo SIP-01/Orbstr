@@ -82,20 +82,51 @@ git clone https://github.com/SIP-01/Orbstr <skills-root>/orbstr
 
 ## NostrFace / OpenFace / PirateFace model discovery
 
-The app reads NIP-35 kind-2003 events from its configured relays, including NostrFace's
-primary relays (`wss://relay.nostrface.co` and `wss://relay2.nostrface.co`). It
-validates event signatures, the v1/v2 torrent hashes, file metadata and publisher-supplied
-SHA-256 tags before showing an entry in the Models & Datasets view.
+Orbstr reads NIP-35 kind-2003 model and dataset announcements from NostrFace's
+primary relays (wss://relay.nostrface.co and wss://relay2.nostrface.co) and
+discovers OpenFace's operator-configured relays from
+https://openface.co/.well-known/nostr.json?name=archive.
+Discovered OpenFace relays are query-only and are never added to Orbstr's
+publishing relay pool.
 
-NostrFace's importer can publish OpenFace and PirateFace catalogue records as kind-2003
-events. The importer adds source category tags, which ORBSTR displays as declared
-provenance rather than an independent archive endorsement. The source projects remain
-independent; ORBSTR consumes their shared NIP-35 event format.
+The NIP-35 parser accepts both NostrFace's interoperable tags and OpenFace's
+native event layout, including openface_repo, btmh, and the five-cell file
+tag carrying per-file SHA-256. It validates Nostr event signatures, rejects
+conflicting repository/hash metadata, and deduplicates an archive announced
+by both projects using its model identity and torrent infohash.
 
-Orbstr does not fetch arbitrary web seeds or trackers, download model bytes, launch
-inference runtimes or execute a discovered model. The user must deliberately open a
-magnet in their chosen torrent client; downloaded files still need SHA-256 verification.
-Flat Hugging Face web-seed URLs are not inserted into BEP-19 magnet parameters.
+Orbstr also reads NostrFace kind-2005 events tagged source=tracker-scrape.
+The newest report matching a model's torrent hash is displayed with its
+timestamp and signer. These figures are **signed but untrusted reports** unless
+the user independently trusts the scraper operator; a Nostr signature alone
+does not establish that the tracker measurement is honest. Kind-2005
+seed-status events are not mistaken for tracker scrapes.
+
+The catalogue refreshes when Orbstr opens, every five minutes while the page is
+visible, and when the browser returns online or to the foreground. The last
+good catalogue and scrape report remain visible during relay outages. This is
+client-side discovery while Orbstr is open; it does not run a background crawler
+when the browser/app is closed.
+
+For continuous swarm measurement, a NostrFace relay operator must run the
+NostrFace scraper bot and publish kind-2005 tracker-scrape events, for example
+with the self-hosted relay's --scrape-interval=15m --scrape-nsec=... option
+(or NF_SCRAPE_NSEC). Browsers cannot directly scrape UDP BitTorrent trackers.
+OpenFace archive indexing and NostrFace import/publishing remain source-side
+jobs; Orbstr discovers and displays their signed events, but does not initiate
+archive indexing, download model bytes, or seed files.
+
+NostrFace's importer can publish OpenFace and PirateFace catalogue records as
+kind-2003 events. The importer adds source category tags, which Orbstr displays
+as declared provenance rather than an independent archive endorsement. The
+source projects remain independent; Orbstr consumes their shared NIP-35 event
+format without requiring an importer when OpenFace publishes directly.
+
+Orbstr does not fetch arbitrary WebSeeds or trackers, download model bytes,
+launch inference runtimes, or execute a discovered model. The user must
+deliberately open a magnet in their chosen torrent client; downloaded files
+still need SHA-256 verification. Flat Hugging Face WebSeed URLs are not
+inserted into BEP-19 magnet parameters.
 
 ## Reference UI behavior
 
