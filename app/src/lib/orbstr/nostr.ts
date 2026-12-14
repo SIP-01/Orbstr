@@ -144,6 +144,8 @@ async function runScan(): Promise<ScanResult> {
   const openFaceRelays = await discoverOpenFaceRelays();
   const relays = [...new Set([...configuredRelays, ...openFaceRelays])];
   const scrapeRelays = new Set([...MODEL_RELAYS, ...openFaceRelays]);
+  const modelSourceRelays = new Set([...MODEL_RELAYS, ...openFaceRelays]);
+  const previousLive = currentLive();
 
   // Keep the last good catalogue visible while a refresh is in flight.
   setScanning(true);
@@ -282,7 +284,22 @@ async function runScan(): Promise<ScanResult> {
       }
     }
 
-    const models = mergeLatestModelHealth([...modelsById.values()], healthEvents);
+    const previousModelsByKey = new Map(previousLive.models.map((model) => {
+      const hash = model.infoHashV2 || model.infoHashV1 || model.revision || model.eventId;
+      return [model.type + ":" + model.modelId + ":" + hash, model] as const;
+    }));
+    const modelsWithPreviousHealth = [...modelsById.entries()].map(([key, model]) => {
+      const previous = previousModelsByKey.get(key);
+      return previous?.health ? { ...model, health: previous.health } : model;
+    });
+    const anyModelSourceAvailable = settled.some((item) =>
+      modelSourceRelays.has(item.note.url) && item.note.state === "ok",
+    );
+    // A total source-relay outage must not make the catalogue disappear.
+    const modelCandidates = !anyModelSourceAvailable && previousLive.models.length > 0
+      ? previousLive.models
+      : modelsWithPreviousHealth;
+    const models = mergeLatestModelHealth(modelCandidates, healthEvents);
     setLive({
       capabilities,
       models,
