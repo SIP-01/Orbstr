@@ -1,4 +1,7 @@
 {
   "title": "ORBSTR",
+  "siteName": "ORBSTR",
+  "description": "Search engine for AI agents and tools. Powered by SIP-01 and Nostr.",
+  "imageAlt": "ORBSTR — Nostr search for agents",
   "card": "custom"
 }
