@@ -62,7 +62,7 @@ const HEX40 = /^[0-9a-f]{40}$/i;
 const HEX64 = /^[0-9a-f]{64}$/i;
 const MAX_TAGS = 2_000;
 const MAX_FILES = 500;
-const MAX_TEXT = 2_000;
+const MAX_TEXT = 16_384;
 
 function tagValues(tags: string[][], name: string): string[][] {
   return tags.filter((tag) => tag[0] === name);
@@ -130,6 +130,15 @@ function safeTracker(value: string): boolean {
     const url = new URL(value);
     if (!["udp:", "http:", "https:"].includes(url.protocol) || url.username || url.password) return false;
     return safeExternalHost(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function isKnownFlatWebSeed(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.hostname === "huggingface.co" && /\/resolve\/[^/]+\/?$/.test(url.pathname);
   } catch {
     return false;
   }
@@ -319,7 +328,7 @@ export function parseNostrModelEvent(
   for (const tag of tagValues(event.tags, "webseed")) {
     if (tag.length < 2 || tag.length > 3 || !tag[1] || !safeHttpUrl(tag[1])) continue;
     if (tag[2] !== undefined && tag[2] !== "flat") continue;
-    if (!webSeeds.some((seed) => seed.url === tag[1])) webSeeds.push({ url: tag[1]!, flat: tag[2] === "flat" });
+    if (!webSeeds.some((seed) => seed.url === tag[1])) webSeeds.push({ url: tag[1]!, flat: tag[2] === "flat" || isKnownFlatWebSeed(tag[1]!) });
     if (webSeeds.length >= 24) break;
   }
 
@@ -346,7 +355,7 @@ export function parseNostrModelEvent(
     params: params ?? undefined,
     files,
     categories,
-    description: event.content,
+    description: event.content.slice(0, 2_000),
     source: sourceFromCategories(categories, Boolean(openFaceRepo)),
   };
 }
