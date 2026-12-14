@@ -179,6 +179,7 @@ function signedScrapeEvent(options: {
   seeders?: number;
   infoHashV1?: string;
   source?: string;
+  infoHashV2?: string;
 } = {}) {
   const secretKey = generateSecretKey();
   return finalizeEvent({
@@ -188,7 +189,7 @@ function signedScrapeEvent(options: {
     tags: [
       ["source", options.source ?? "tracker-scrape"],
       ["x", options.infoHashV1 ?? "a".repeat(40)],
-      ["i", "btmh:1220" + "b".repeat(64)],
+      ["i", "btmh:1220" + (options.infoHashV2 ?? "b".repeat(64))],
       ["t", "example/qwen-7b"],
       ["seeders", String(options.seeders ?? 12)],
       ["leechers", "3"],
@@ -248,7 +249,7 @@ test("attaches only the newest matching scrape report and does not trust a misma
   assert.equal(updated?.health?.seeders, 23);
   assert.equal(updated?.health?.createdAt, 1_800_000_090);
 
-  const unrelated = signedScrapeEvent({ infoHashV1: "d".repeat(40), seeders: 99 });
+  const unrelated = signedScrapeEvent({ infoHashV1: "d".repeat(40), infoHashV2: "e".repeat(64), seeders: 99 });
   const [unchanged] = mergeLatestModelHealth([model], [unrelated], 1_800_000_100);
   assert.equal(unchanged?.health, undefined);
 });
