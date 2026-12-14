@@ -35,10 +35,25 @@ export const Route = createRootRoute({
 function Root() {
   useEffect(() => {
     hydrateStore();
-    // Keep the Nostr model/dataset catalogue fresh while Orbstr is open.
-    void scanRelays();
-    const refresh = window.setInterval(() => void scanRelays(), 5 * 60 * 1000);
-    return () => window.clearInterval(refresh);
+    // Refresh on startup, every five minutes while visible, and immediately
+    // when the app returns online or to the foreground.
+    const refresh = () => {
+      if (document.visibilityState === "visible" && navigator.onLine) {
+        void scanRelays();
+      }
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 5 * 60 * 1000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    window.addEventListener("online", refresh);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("online", refresh);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, []);
   return (
     <html lang="en" suppressHydrationWarning>

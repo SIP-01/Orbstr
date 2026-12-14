@@ -351,6 +351,16 @@ export function setLive(next: Live) {
   emit();
 }
 
+export function setScanning(scanning: boolean) {
+  live = { ...live, scanning };
+  rebuild();
+  emit();
+}
+
+export function currentLive(): Live {
+  return live;
+}
+
 export function currentRelays(): string[] {
   return persisted.relays;
 }
