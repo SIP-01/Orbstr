@@ -16,6 +16,9 @@ const SHARE_META_KEYS = new Set([
   "og:image",
   "og:image:width",
   "og:image:height",
+  "og:image:type",
+  "og:image:alt",
+  "twitter:image:alt",
   "og:type",
   "og:url",
   "og:site_name",
@@ -168,13 +171,29 @@ export function renderWebManifest(hostHeader, configuredAppName = "") {
       start_url: "/",
       scope: "/",
       display: "standalone",
-      background_color: "#000000",
-      theme_color: "#000000",
+      background_color: "#10110e",
+      theme_color: "#10110e",
       icons: [
         {
           src: "/__grok/icon-180.png",
           sizes: "180x180",
           type: "image/png",
+        },
+        {
+          src: "/__grok/icon-192.png",
+          sizes: "192x192",
+          type: "image/png",
+        },
+        {
+          src: "/__grok/icon-512.png",
+          sizes: "512x512",
+          type: "image/png",
+        },
+        {
+          src: "/__grok/icon-512-maskable.png",
+          sizes: "512x512",
+          type: "image/png",
+          purpose: "maskable",
         },
       ],
     },
@@ -348,18 +367,26 @@ export function grokOgHeadTags({
   cwd = process.cwd(),
 } = {}) {
   const title = resolveOgTitle(site, appName, host, documentTitle);
+  const siteName = String(site.siteName ?? title).trim() || title;
+  const description = String(site.description ?? "").trim();
+  const imageAlt =
+    String(site.imageAlt ?? `${siteName} — ${description || "Nostr search for agents"}`).trim() ||
+    siteName;
   const publicHost = resolvePublicHost(host);
+  const type = String(site.type ?? "").toLowerCase();
   const tags = [
     `<meta name="twitter:card" content="summary_large_image">`,
+    `<meta property="og:type" content="${type === "x:game" ? "x:game" : "website"}">`,
+    `<meta property="og:site_name" content="${escapeHtml(siteName)}">`,
     `<meta property="og:title" content="${escapeHtml(title)}">`,
+    `<meta name="twitter:title" content="${escapeHtml(title)}">`,
   ];
-  const description = String(site.description ?? "").trim();
+
   if (description) {
     tags.push(`<meta property="og:description" content="${escapeHtml(description)}">`);
+    tags.push(`<meta name="twitter:description" content="${escapeHtml(description)}">`);
   }
-  if (String(site.type ?? "").toLowerCase() === "x:game") {
-    tags.push(`<meta property="og:type" content="x:game">`);
-  }
+
   if (publicHost) {
     const asset = resolveOgCardAsset(site, cwd);
     const custom = Boolean(asset);
@@ -368,9 +395,16 @@ export function grokOgHeadTags({
       : `${ogServiceUrl()}/v1/card.png?host=${encodeURIComponent(publicHost)}&title=${encodeURIComponent(title)}`;
     const color = !custom ? placeholderCardColor(site) : "";
     if (color) image += `&color=${encodeURIComponent(color)}`;
+    const imageType = image.toLowerCase().includes(".png") ? "image/png" : "image/jpeg";
+
     tags.push(`<meta property="og:image" content="${escapeHtml(image)}">`);
+    tags.push(`<meta name="twitter:image" content="${escapeHtml(image)}">`);
+    tags.push(`<meta property="og:image:type" content="${imageType}">`);
+    tags.push(`<meta property="og:image:alt" content="${escapeHtml(imageAlt)}">`);
+    tags.push(`<meta name="twitter:image:alt" content="${escapeHtml(imageAlt)}">`);
     tags.push(`<meta property="og:image:width" content="1200">`);
     tags.push(`<meta property="og:image:height" content="630">`);
+
     const banner = String(site.banner ?? "").trim();
     if (banner) {
       const bannerUrl = `https://${publicHost}${banner.startsWith("/") ? banner : `/${banner}`}`;
@@ -379,6 +413,7 @@ export function grokOgHeadTags({
       tags.push(`<meta property="x:game:image:height" content="264">`);
     }
   }
+
   return tags;
 }
 

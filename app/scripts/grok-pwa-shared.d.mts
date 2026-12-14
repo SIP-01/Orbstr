@@ -28,7 +28,9 @@ export declare function grokExtensionsHeadTags(projectId?: string): string[];
 
 export type OgSite = {
   title?: string;
+  siteName?: string;
   description?: string;
+  imageAlt?: string;
   type?: string;
   card?: string;
   image?: string;

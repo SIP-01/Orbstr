@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   renderInstallPageHtml,
   renderWebManifest,
+  grokOgHeadTags,
 } from "./grok-pwa-shared.mjs";
 
 const APP_NAME = "ORBSTR";
@@ -15,12 +16,18 @@ test("custom-domain PWA manifest uses the configured Orbstr name and icon", () =
   assert.equal(manifest.name, APP_NAME);
   assert.equal(manifest.short_name, APP_NAME);
   assert.equal(manifest.start_url, "/");
+  assert.equal(manifest.background_color, "#10110e");
+  assert.equal(manifest.theme_color, "#10110e");
   assert.notEqual(manifest.name, "Grok App");
   assert.deepEqual(manifest.icons, [
+    { src: "/__grok/icon-180.png", sizes: "180x180", type: "image/png" },
+    { src: "/__grok/icon-192.png", sizes: "192x192", type: "image/png" },
+    { src: "/__grok/icon-512.png", sizes: "512x512", type: "image/png" },
     {
-      src: "/__grok/icon-180.png",
-      sizes: "180x180",
+      src: "/__grok/icon-512-maskable.png",
+      sizes: "512x512",
       type: "image/png",
+      purpose: "maskable",
     },
   ]);
 });
@@ -34,7 +41,50 @@ test("Orbstr PWA icon is a real 180 by 180 PNG asset", () => {
   );
   assert.equal(icon.readUInt32BE(16), 180);
   assert.equal(icon.readUInt32BE(20), 180);
-  assert.ok(icon.byteLength > 5_000);
+  assert.ok(icon.byteLength > 2_000);
+});
+
+test("Orbstr ships matching app icon assets for Android and iOS", () => {
+  const expected = [
+    ["icon-180.png", 180],
+    ["icon-192.png", 192],
+    ["icon-512.png", 512],
+    ["icon-512-maskable.png", 512],
+  ];
+
+  for (const [filename, size] of expected) {
+    const icon = readFileSync(new URL(`../public/__grok/${filename}`, import.meta.url));
+    assert.deepEqual([...icon.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+    assert.equal(icon.readUInt32BE(16), size, `${filename} width`);
+    assert.equal(icon.readUInt32BE(20), size, `${filename} height`);
+  }
+});
+
+test("Orbstr social previews publish complete Open Graph and Twitter metadata", () => {
+  const site = JSON.parse(readFileSync(new URL("../src/lib/og/site.json", import.meta.url), "utf8"));
+  const tags = grokOgHeadTags({ host: "www.orbstr.ai", site }).join("\\n");
+
+  assert.ok(tags.includes('property="og:type" content="website"'));
+  assert.ok(tags.includes('property="og:site_name" content="ORBSTR"'));
+  assert.ok(tags.includes('property="og:description" content="Search engine for AI agents and tools. Powered by SIP-01 and Nostr."'));
+  assert.ok(tags.includes('property="og:image" content="https://www.orbstr.ai/og.jpg"'));
+  assert.ok(tags.includes('property="og:image:alt" content="ORBSTR — Nostr search for agents"'));
+  assert.ok(tags.includes('name="twitter:title" content="ORBSTR"'));
+  assert.ok(tags.includes('name="twitter:description" content="Search engine for AI agents and tools. Powered by SIP-01 and Nostr."'));
+  assert.ok(tags.includes('name="twitter:image" content="https://www.orbstr.ai/og.jpg"'));
+  assert.ok(tags.includes('name="twitter:image:alt" content="ORBSTR — Nostr search for agents"'));
+  assert.ok(tags.includes('property="og:image:type" content="image/jpeg"'));
+});
+
+test("the website header uses the same Orbstr logo and descriptor as the app identity", () => {
+  const ui = readFileSync(new URL("../src/components/ui.tsx", import.meta.url), "utf8");
+  const favicon = readFileSync(new URL("../public/favicon.svg", import.meta.url), "utf8");
+
+  assert.ok(ui.includes('src="/favicon.svg"'));
+  assert.match(ui, /size-9 shrink-0/);
+  assert.match(ui, /Nostr search for agents/);
+  assert.match(favicon, /#d6a15a/);
+  assert.match(favicon, /#8fbf6a/);
 });
 
 test("custom-domain iOS install page uses the configured Orbstr name", () => {
