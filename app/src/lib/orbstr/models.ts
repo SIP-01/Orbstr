@@ -216,6 +216,7 @@ export function parseNostrModelEvent(
   const openFaceRepo = openFaceRepoTags[0];
   let openFaceType: ModelType | undefined;
   let openFaceRepoId: string | undefined;
+  let openFaceSubset: string | undefined;
   let openFaceRevision: string | undefined;
   if (openFaceRepo) {
     if (
@@ -228,6 +229,7 @@ export function parseNostrModelEvent(
     ) return null;
     openFaceType = openFaceRepo[1] as ModelType;
     openFaceRepoId = openFaceRepo[2]!;
+    openFaceSubset = openFaceRepo[3]!;
     openFaceRevision = openFaceRepo[4]!;
     const expectedD = [openFaceType, openFaceRepoId, openFaceSubset, openFaceRevision].join(":");
     if (dTag !== expectedD) return null;
@@ -235,7 +237,7 @@ export function parseNostrModelEvent(
 
   const typeTag = oneTag(event.tags, "type");
   if (typeTag === null) return null;
-  const typeValue = typeTag ?? openFaceType ?? "model";
+  const typeValue = typeTag ?? openFaceType;
   if (typeValue !== "model" && typeValue !== "dataset") return null;
   if (openFaceType && typeValue !== openFaceType) return null;
   const type: ModelType = typeValue;
