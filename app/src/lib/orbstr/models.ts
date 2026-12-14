@@ -166,9 +166,11 @@ export function parseNostrModelEvent(
     return null;
   }
 
+  // Generic NIP-35 torrents are not model catalogue entries. Require the
+  // publisher to explicitly declare the specialization before admission.
   const typeValue = oneTag(event.tags, "type");
-  if (typeValue === null || (typeValue !== undefined && typeValue !== "model" && typeValue !== "dataset")) return null;
-  const type: ModelType = typeValue === "dataset" ? "dataset" : "model";
+  if (typeValue !== "model" && typeValue !== "dataset") return null;
+  const type: ModelType = typeValue;
 
   const v2Tags = tagValues(event.tags, "i");
   let infoHashV2: string | undefined;
