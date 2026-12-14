@@ -1,7 +1,7 @@
-import { assertRelayAcceptance, buildCapabilityEvent, parseCapabilityEvent, WEB_INDEX_KIND, HANDLER_KIND, CAPABILITY_KIND, type CapabilityInput } from "./protocol";
-import { parseAnnouncedAgent, DVM_KIND_LIST, jobKinds, isVerifiedAndUnexpiredNostrEvent } from "./dvm";
-import { NIP35_MODEL_KIND, parseNostrModelEvent, type NostrModel } from "./models";
-import { currentRelays, DIRECTORY_RELAYS, setLive, upsertLocal, writableRelays, type HandlerHit, type ObservationHit, type RelayNote } from "./store";
+import { assertRelayAcceptance, buildCapabilityEvent, endpointAllowed, parseCapabilityEvent, WEB_INDEX_KIND, HANDLER_KIND, CAPABILITY_KIND, type CapabilityInput } from "./protocol";
+import { parseAnnouncedAgent, DVM_KIND_LIST, jobKinds, isVerifiedAndUnexpiredNostrEvent, type AnnouncementEvent } from "./dvm";
+import { mergeLatestModelHealth, NIP35_HEALTH_KIND, NIP35_MODEL_KIND, parseNostrModelEvent, type NostrModel } from "./models";
+import { currentLive, currentRelays, DIRECTORY_RELAYS, MODEL_RELAYS, setLive, setScanning, upsertLocal, writableRelays, type HandlerHit, type ObservationHit, type RelayNote } from "./store";
 
 export interface SignedEvent {
   id: string;
@@ -75,6 +75,53 @@ export async function publishCapability(input: CapabilityInput) {
 
 const SEARCH_RELAYS = new Set(["wss://relay.nostr.band", "wss://relay.ditto.pub", "wss://relay.noswhere.com"]);
 
+const OPENFACE_NIP05_URL = "https://openface.co/.well-known/nostr.json?name=archive";
+const OPENFACE_RELAY_CACHE_MS = 15 * 60 * 1000;
+let openFaceRelayCache: { expiresAt: number; relays: string[] } = { expiresAt: 0, relays: [] };
+
+/**
+ * Discover OpenFace's operator-configured relays through its public NIP-05 record.
+ * This avoids guessing relay hosts and keeps the browser in read-only discovery mode.
+ */
+async function discoverOpenFaceRelays(): Promise<string[]> {
+  if (Date.now() < openFaceRelayCache.expiresAt) return openFaceRelayCache.relays;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 4_000);
+  try {
+    const response = await fetch(OPENFACE_NIP05_URL, {
+      method: "GET",
+      cache: "no-store",
+      headers: { Accept: "application/json" },
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new Error("OpenFace NIP-05 discovery returned HTTP " + response.status);
+
+    const record = await response.json() as {
+      names?: Record<string, string>;
+      relays?: Record<string, string[]>;
+    };
+    const pubkey = record.names?.archive || record.names?._;
+    const candidates = pubkey ? record.relays?.[pubkey] : undefined;
+    const relays = Array.isArray(candidates)
+      ? [...new Set(candidates
+        .filter((value): value is string => typeof value === "string")
+        .map((value) => value.trim())
+        .filter((value) => value.startsWith("wss://") && endpointAllowed(value)))]
+      : [];
+
+    openFaceRelayCache = { expiresAt: Date.now() + OPENFACE_RELAY_CACHE_MS, relays };
+    return relays;
+  } catch {
+    // Cache a short negative result to avoid repeatedly hitting NIP-05 during
+    // a relay outage; the next scheduled scan retries automatically.
+    openFaceRelayCache = { expiresAt: Date.now() + 60_000, relays: [] };
+    return [];
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 export interface ScanResult {
   capabilities: number;
   models: number;
@@ -93,8 +140,13 @@ export function scanRelays(): Promise<ScanResult> {
 }
 
 async function runScan(): Promise<ScanResult> {
-  const relays = currentRelays();
-  setLive({ capabilities: [], models: [], handlers: [], observations: [], notes: [], scanning: true, scannedAt: null, crawlers: 0 });
+  const configuredRelays = currentRelays();
+  const openFaceRelays = await discoverOpenFaceRelays();
+  const relays = [...new Set([...configuredRelays, ...openFaceRelays])];
+  const scrapeRelays = new Set([...MODEL_RELAYS, ...openFaceRelays]);
+
+  // Keep the last good catalogue visible while a refresh is in flight.
+  setScanning(true);
   const SimplePool = await poolLib();
   const pool = new SimplePool();
   try {
@@ -104,7 +156,7 @@ async function runScan(): Promise<ScanResult> {
           await pool.ensureRelay(url, { connectionTimeout: 5000 });
         } catch (error) {
           const detail = error instanceof Error ? error.message : "unreachable";
-          return { note: { url, state: "fail" as const, detail }, events: [] };
+          return { note: { url, state: "fail" as const, detail }, events: [] as AnnouncementEvent[] };
         }
         const filters: Array<{ kinds: number[]; limit: number; search?: string; "#k"?: string[] }> = [
           { kinds: [CAPABILITY_KIND], limit: 40 },
@@ -112,19 +164,24 @@ async function runScan(): Promise<ScanResult> {
           { kinds: [WEB_INDEX_KIND], limit: 12 },
           { kinds: [16919], limit: 12 },
         ];
+        // Kind 2005 is a NostrFace tracker-scrape / seed-status event family.
+        // Query it only on model/source relays to avoid needless traffic elsewhere.
+        if (scrapeRelays.has(url)) {
+          filters.push({ kinds: [NIP35_HEALTH_KIND], limit: 1_000 });
+        }
         if (DIRECTORY_RELAYS.includes(url)) {
           filters.push({ kinds: [HANDLER_KIND], "#k": DVM_KIND_LIST, limit: 40 });
         }
         if (SEARCH_RELAYS.has(url)) {
           filters.push({ kinds: [HANDLER_KIND], search: "DVM", limit: 20 });
         }
-        const events: Array<{ id?: string; sig?: string; kind: number; content: string; tags: string[][]; created_at: number; pubkey: string }> = [];
+        const events: AnnouncementEvent[] = [];
         let failed = 0;
         await Promise.all(
           filters.map(async (filter) => {
             try {
               const batch = await pool.querySync([url], filter, { maxWait: 6000 });
-              events.push(...batch);
+              events.push(...batch as AnnouncementEvent[]);
             } catch {
               failed += 1;
             }
@@ -133,7 +190,7 @@ async function runScan(): Promise<ScanResult> {
         const note: RelayNote =
           failed === filters.length
             ? { url, state: "fail", detail: "no reply" }
-            : { url, state: "ok", detail: events.length > 0 ? `${events.length} events` : "connected" };
+            : { url, state: "ok", detail: events.length > 0 ? events.length + " events" : "connected" };
         return { note, events };
       }),
     );
@@ -141,21 +198,29 @@ async function runScan(): Promise<ScanResult> {
     const seen = new Set<string>();
     const capabilities = [];
     const modelsById = new Map<string, NostrModel>();
+    const healthEvents: AnnouncementEvent[] = [];
     const handlers: HandlerHit[] = [];
     const observations: ObservationHit[] = [];
     const crawlerKeys = new Set<string>();
 
     for (const { events } of settled) {
       for (const event of events) {
-        const dedupe = event.id || `${event.pubkey}:${event.kind}:${event.created_at}`;
+        const dedupe = event.id || event.pubkey + ":" + event.kind + ":" + event.created_at;
         if (seen.has(dedupe)) continue;
         seen.add(dedupe);
+
+        if (event.kind === NIP35_HEALTH_KIND) {
+          healthEvents.push(event);
+          continue;
+        }
 
         if (event.kind === NIP35_MODEL_KIND) {
           const model = parseNostrModelEvent(event);
           if (model) {
-            // Keep the newest signed release for each publisher/model identity.
-            const key = `${model.pubkey}:${model.type}:${model.modelId}`;
+            // Dedupe the same archive announced by both OpenFace and NostrFace,
+            // while retaining distinct revisions that have different infohashes.
+            const archiveHash = model.infoHashV2 || model.infoHashV1 || model.revision || model.eventId;
+            const key = model.type + ":" + model.modelId + ":" + archiveHash;
             const current = modelsById.get(key);
             if (!current || model.createdAt > current.createdAt) modelsById.set(key, model);
           }
@@ -182,9 +247,9 @@ async function runScan(): Promise<ScanResult> {
           let name = "Nostr app";
           let about = "";
           try {
-            const content = JSON.parse(event.content) as { name?: string; display_name?: string; about?: string };
-            name = content.display_name || content.name || name;
-            about = content.about || "";
+            const parsedContent = JSON.parse(event.content) as { name?: string; display_name?: string; about?: string };
+            name = parsedContent.display_name || parsedContent.name || name;
+            about = parsedContent.about || "";
           } catch {
             about = event.content.slice(0, 180);
           }
@@ -202,9 +267,9 @@ async function runScan(): Promise<ScanResult> {
           let title = "";
           let summary = "";
           try {
-            const content = JSON.parse(event.content) as { title?: string; description?: string };
-            title = content.title || "";
-            summary = content.description || "";
+            const parsedContent = JSON.parse(event.content) as { title?: string; description?: string };
+            title = parsedContent.title || "";
+            summary = parsedContent.description || "";
           } catch {
             continue;
           }
@@ -217,9 +282,10 @@ async function runScan(): Promise<ScanResult> {
       }
     }
 
+    const models = mergeLatestModelHealth([...modelsById.values()], healthEvents);
     setLive({
       capabilities,
-      models: [...modelsById.values()],
+      models,
       handlers: handlers.slice(0, 12),
       observations: observations.slice(0, 24),
       notes: settled.map((item) => item.note),
@@ -227,20 +293,22 @@ async function runScan(): Promise<ScanResult> {
       scannedAt: Date.now(),
       crawlers: crawlerKeys.size,
     });
-    return { capabilities: capabilities.length, models: modelsById.size, handlers: handlers.length, observations: observations.length };
+    return { capabilities: capabilities.length, models: models.length, handlers: handlers.length, observations: observations.length };
   } catch (error) {
     const detail = error instanceof Error ? error.message : "unavailable";
+    const previous = currentLive();
     setLive({
-      capabilities: [],
-      models: [],
-      handlers: [],
-      observations: [],
+      ...previous,
       notes: relays.map((url) => ({ url, state: "fail", detail })),
       scanning: false,
       scannedAt: Date.now(),
-      crawlers: 0,
     });
-    return { capabilities: 0, models: 0, handlers: 0, observations: 0 };
+    return {
+      capabilities: previous.capabilities.length,
+      models: previous.models.length,
+      handlers: previous.handlers.length,
+      observations: previous.observations.length,
+    };
   } finally {
     pool.destroy();
   }
