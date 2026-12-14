@@ -16,6 +16,8 @@ test("custom-domain PWA manifest uses the configured Orbstr name and icon", () =
   assert.equal(manifest.name, APP_NAME);
   assert.equal(manifest.short_name, APP_NAME);
   assert.equal(manifest.start_url, "/");
+  assert.equal(manifest.background_color, "#10110e");
+  assert.equal(manifest.theme_color, "#10110e");
   assert.notEqual(manifest.name, "Grok App");
   assert.deepEqual(manifest.icons, [
     { src: "/__grok/icon-180.png", sizes: "180x180", type: "image/png" },
@@ -59,17 +61,10 @@ test("Orbstr ships matching app icon assets for Android and iOS", () => {
 });
 
 test("Orbstr social previews publish complete Open Graph and Twitter metadata", () => {
-  const description = "Search engine for AI agents and tools. Powered by SIP-01 and Nostr.";
-  const tags = grokOgHeadTags({
-    host: "www.orbstr.ai",
-    site: {
-      title: APP_NAME,
-      description,
-      card: "custom",
-      imageAlt: "ORBSTR — Nostr search for agents",
-    },
-  }).join("\\n");
+  const site = JSON.parse(readFileSync(new URL("../src/lib/og/site.json", import.meta.url), "utf8"));
+  const tags = grokOgHeadTags({ host: "www.orbstr.ai", site }).join("\\n");
 
+  assert.match(tags, /property="og:type" content="website"/);
   assert.match(tags, /property="og:site_name" content="ORBSTR"/);
   assert.match(tags, /property="og:description" content="Search engine for AI agents and tools\\. Powered by SIP-01 and Nostr\\."/);
   assert.match(tags, /property="og:image" content="https:\\/\\/www\\.orbstr\\.ai\\/og\\.jpg"/);
@@ -78,6 +73,18 @@ test("Orbstr social previews publish complete Open Graph and Twitter metadata", 
   assert.match(tags, /name="twitter:description"/);
   assert.match(tags, /name="twitter:image" content="https:\\/\\/www\\.orbstr\\.ai\\/og\\.jpg"/);
   assert.match(tags, /name="twitter:image:alt" content="ORBSTR — Nostr search for agents"/);
+  assert.match(tags, /property="og:image:type" content="image\\/jpeg"/);
+});
+
+test("the website header uses the same Orbstr logo and descriptor as the app identity", () => {
+  const ui = readFileSync(new URL("../src/components/ui.tsx", import.meta.url), "utf8");
+  const favicon = readFileSync(new URL("../public/favicon.svg", import.meta.url), "utf8");
+
+  assert.match(ui, /src="\\/favicon\\.svg"/);
+  assert.match(ui, /size-9 shrink-0/);
+  assert.match(ui, /Nostr search for agents/);
+  assert.match(favicon, /#d6a15a/);
+  assert.match(favicon, /#8fbf6a/);
 });
 
 test("custom-domain iOS install page uses the configured Orbstr name", () => {
