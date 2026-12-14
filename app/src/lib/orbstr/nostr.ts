@@ -107,7 +107,11 @@ async function discoverOpenFaceRelays(): Promise<string[]> {
       ? [...new Set(candidates
         .filter((value): value is string => typeof value === "string")
         .map((value) => value.trim())
-        .filter((value) => value.startsWith("wss://") && endpointAllowed(value)))]
+        .filter((value) => value.startsWith("wss://") && endpointAllowed(value))
+        .map((value) => {
+          const parsed = new URL(value);
+          return parsed.pathname === "/" && !parsed.search && !parsed.hash ? parsed.protocol + "//" + parsed.host : parsed.toString();
+        }))]
       : [];
 
     openFaceRelayCache = { expiresAt: Date.now() + OPENFACE_RELAY_CACHE_MS, relays };
@@ -133,7 +137,22 @@ let inflight: Promise<ScanResult> | null = null;
 
 export function scanRelays(): Promise<ScanResult> {
   if (inflight) return inflight;
-  inflight = runScan().finally(() => {
+  inflight = runScan().catch((error) => {
+    const previous = currentLive();
+    const detail = error instanceof Error ? error.message : "unavailable";
+    setLive({
+      ...previous,
+      notes: currentRelays().map((url) => ({ url, state: "fail", detail })),
+      scanning: false,
+      scannedAt: Date.now(),
+    });
+    return {
+      capabilities: previous.capabilities.length,
+      models: previous.models.length,
+      handlers: previous.handlers.length,
+      observations: previous.observations.length,
+    };
+  }).finally(() => {
     inflight = null;
   });
   return inflight;
