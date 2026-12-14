@@ -23,9 +23,9 @@ function formatBytes(bytes: number): string {
 
 function sourceLabel(model: NostrModel): string {
   switch (model.source) {
-    case "openface": return "OpenFace import tag";
-    case "pirateface": return "PirateFace import tag";
-    case "mixed": return "OpenFace + PirateFace tags";
+    case "openface": return "OpenFace archive";
+    case "pirateface": return "PirateFace archive";
+    case "mixed": return "OpenFace + PirateFace";
     default: return "Nostr publisher";
   }
 }
@@ -77,8 +77,12 @@ function ModelCard({ model }: { model: NostrModel }) {
         <div><dt className="text-xs text-muted">Files / SHA-256</dt><dd className="mt-1">{model.files.length} / {hashedFiles}</dd></div>
       </dl>
       <div className="rounded-xl bg-surface-2 p-3">
-        <p className="text-xs text-muted">BitTorrent v1 infohash</p>
-        <p className="mt-1 break-all font-mono text-xs">{model.infoHashV1}</p>
+        {model.infoHashV1 && (
+          <>
+            <p className="text-xs text-muted">BitTorrent v1 infohash</p>
+            <p className="mt-1 break-all font-mono text-xs">{model.infoHashV1}</p>
+          </>
+        )}
         {model.infoHashV2 && (
           <>
             <p className="mt-3 text-xs text-muted">BitTorrent v2 infohash</p>
@@ -86,6 +90,22 @@ function ModelCard({ model }: { model: NostrModel }) {
           </>
         )}
       </div>
+      {model.health && (
+        <div className="rounded-xl border border-border bg-surface-2 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-medium">Latest tracker scrape</p>
+            <span className="text-xs text-muted">{new Date(model.health.createdAt * 1000).toLocaleString()}</span>
+          </div>
+          <p className="mt-2 text-sm">
+            {model.health.seeders.toLocaleString()} reported seeders
+            {model.health.leechers !== undefined ? " · " + model.health.leechers.toLocaleString() + " reported leechers" : ""}
+            {model.health.completed !== undefined ? " · " + model.health.completed.toLocaleString() + " completed" : ""}
+          </p>
+          <p className="mt-1 text-xs text-muted">
+            Signed report by {model.health.pubkey.slice(0, 12)}… · Not independently trusted by Orbstr.
+          </p>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-3">
         <a href={magnet} className="inline-flex h-10 items-center rounded-full border border-primary bg-primary px-4 text-sm font-medium text-primary-ink">
           Open magnet
@@ -128,7 +148,7 @@ function Models() {
           <p className="text-xs uppercase tracking-[0.18em] text-phosphor">NIP-35 · kind 2003</p>
           <h1 className="mt-2 font-display text-4xl">AI Models &amp; Datasets</h1>
           <p className="mt-2 max-w-2xl text-muted">
-            Discover signed model and dataset announcements from your configured Nostr relays. Orbstr reads the NostrFace-compatible NIP-35 format without changing SIP-01 or Orbstr capability events.
+            Discover signed model and dataset announcements from NostrFace and OpenFace relays. Orbstr reads native NIP-35 kind-2003 events and signed kind-2005 tracker-scrape updates without changing SIP-01 or Orbstr capability events.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
