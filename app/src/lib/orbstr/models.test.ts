@@ -35,6 +35,19 @@ function signedModelEvent(overrides: {
   }, secretKey);
 }
 
+test("keeps generic NIP-35 torrent listings out of the model and dataset catalogue", () => {
+  const genericTorrent = signedModelEvent({
+    tags: [
+      ["title", "Community archive torrent"],
+      ["d", "community/archive"],
+      ["x", "d".repeat(40)],
+      ["tracker", "udp://tracker.example.com:6969/announce"],
+      ["file", "archive.tar", "4096"],
+    ],
+  });
+  assert.equal(parseNostrModelEvent(genericTorrent, 1_800_000_100), null);
+});
+
 test("parses a signed NIP-35 model event and preserves archive metadata", () => {
   const parsed = parseNostrModelEvent(signedModelEvent(), 1_800_000_100);
   assert.ok(parsed);
@@ -118,6 +131,7 @@ test("filters local and IP-literal tracker/web-seed destinations", () => {
       ["title", "Safe Link Filtering"],
       ["d", "example/safe-links"],
       ["x", "e".repeat(40)],
+      ["type", "model"],
       ["tracker", "udp://127.0.0.1:6969/announce"],
       ["tracker", "udp://[::1]:6969/announce"],
       ["webseed", "https://localhost/files/"],
