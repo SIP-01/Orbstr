@@ -155,7 +155,7 @@ async function runScan(): Promise<ScanResult> {
           const model = parseNostrModelEvent(event);
           if (model) {
             // Keep the newest signed release for each publisher/model identity.
-            const key = `${model.pubkey}:${model.modelId}`;
+            const key = `${model.pubkey}:${model.type}:${model.modelId}`;
             const current = modelsById.get(key);
             if (!current || model.createdAt > current.createdAt) modelsById.set(key, model);
           }
