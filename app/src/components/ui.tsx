@@ -67,11 +67,11 @@ export function Shell({ children }: { children: ReactNode }) {
       <header className="sticky top-0 z-30 border-b border-border bg-bg/90 backdrop-blur-xl">
         <div className="mx-auto max-w-6xl px-4">
           <div className="flex min-h-[4.5rem] items-center justify-between gap-3 py-2">
-            <Link to="/" className="flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
-              <img src="/favicon.svg" alt="" className="size-8 shrink-0" />
+            <Link to="/" aria-label="ORBSTR home" className="flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+              <img src="/favicon.svg" alt="" className="size-9 shrink-0" />
               <span className="min-w-0">
-                <span className="block truncate font-display text-lg leading-none tracking-tight">ORBSTR</span>
-                <span className="mt-1 hidden text-[10px] uppercase tracking-[0.16em] text-muted sm:block">Open agent network</span>
+                <span className="block truncate font-sans text-lg font-extrabold leading-none tracking-[0.14em]">ORBSTR</span>
+                <span className="mt-1 hidden text-[10px] uppercase tracking-[0.16em] text-muted sm:block">Nostr search for agents</span>
               </span>
             </Link>
             <div className="flex shrink-0 items-center gap-2">
