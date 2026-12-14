@@ -241,6 +241,10 @@ test("parses signed kind-2005 tracker scrape reports and keeps them distinct fro
     parseNostrModelHealthEvent(signedScrapeEvent({ source: "seed-status" }), 1_800_000_100),
     null,
   );
+  assert.equal(
+    parseNostrModelHealthEvent(signedScrapeEvent({ createdAt: 1_800_000_100 + 24 * 60 * 60 + 1 }), 1_800_000_100),
+    null,
+  );
 });
 
 test("attaches only the newest matching scrape report and does not trust a mismatched model ID", () => {
@@ -252,7 +256,7 @@ test("attaches only the newest matching scrape report and does not trust a misma
   assert.equal(updated?.health?.seeders, 23);
   assert.equal(updated?.health?.createdAt, 1_800_000_090);
 
-  const unrelated = signedScrapeEvent({ infoHashV1: "d".repeat(40), infoHashV2: "e".repeat(64), seeders: 99 });
+  const unrelated = signedScrapeEvent({ infoHashV1: "d".repeat(40), infoHashV2: "b".repeat(64), seeders: 99 });
   const [unchanged] = mergeLatestModelHealth([model], [unrelated], 1_800_000_100);
   assert.equal(unchanged?.health, undefined);
 });
