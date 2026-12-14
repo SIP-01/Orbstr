@@ -3,6 +3,7 @@ import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { Shell } from "@/components/ui";
 import { hydrateStore } from "@/lib/orbstr/store";
+import { scanRelays } from "@/lib/orbstr/nostr";
 import { useEffect } from "react";
 import appCss from "../styles.css?url";
 
@@ -34,6 +35,10 @@ export const Route = createRootRoute({
 function Root() {
   useEffect(() => {
     hydrateStore();
+    // Keep the Nostr model/dataset catalogue fresh while Orbstr is open.
+    void scanRelays();
+    const refresh = window.setInterval(() => void scanRelays(), 5 * 60 * 1000);
+    return () => window.clearInterval(refresh);
   }, []);
   return (
     <html lang="en" suppressHydrationWarning>
