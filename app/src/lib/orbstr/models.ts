@@ -207,7 +207,6 @@ export function parseNostrModelEvent(
   const openFaceRepo = openFaceRepoTags[0];
   let openFaceType: ModelType | undefined;
   let openFaceRepoId: string | undefined;
-  let openFaceSubset: string | undefined;
   let openFaceRevision: string | undefined;
   if (openFaceRepo) {
     if (
@@ -220,7 +219,6 @@ export function parseNostrModelEvent(
     ) return null;
     openFaceType = openFaceRepo[1] as ModelType;
     openFaceRepoId = openFaceRepo[2]!;
-    openFaceSubset = openFaceRepo[3]!;
     openFaceRevision = openFaceRepo[4]!;
     const expectedD = [openFaceType, openFaceRepoId, openFaceSubset, openFaceRevision].join(":");
     if (dTag !== expectedD) return null;
@@ -421,10 +419,9 @@ export function mergeLatestModelHealth(
       .filter((item) => {
         const hasHash = Boolean(item.infoHashV1 || item.infoHashV2);
         if (!hasHash) return item.modelId === model.modelId;
-        return Boolean(
-          (item.infoHashV1 && model.infoHashV1 === item.infoHashV1) ||
-          (item.infoHashV2 && model.infoHashV2 === item.infoHashV2),
-        );
+        if (item.infoHashV1 && model.infoHashV1 !== item.infoHashV1) return false;
+        if (item.infoHashV2 && model.infoHashV2 !== item.infoHashV2) return false;
+        return true;
       })
       .sort((a, b) => b.createdAt - a.createdAt);
     return matching[0] ? { ...model, health: matching[0] } : model;
