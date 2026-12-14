@@ -43,11 +43,12 @@ Agents and servers must not call discovered endpoints directly. Remote invocatio
 
 ## Kind choices
 
-ORBSTR's kind-2003 catalogue is a deliberate specialization: it accepts NIP-35
-listings that also carry the model/dataset identity and metadata required by
-`app/src/lib/orbstr/models.ts`. Ordinary NIP-35 torrent listings remain valid
-NIP-35 data, but are not mislabelled as AI models or datasets in this catalogue.
-General search engines can display those generic torrent listings separately.
+ORBSTR's kind-2003 catalogue is a deliberate specialization: a listing must
+explicitly declare `type=model` or `type=dataset`, include a nonempty `d`
+identifier, and provide a valid v1 infohash. Other model metadata such as
+architecture, license and quantization is optional. Generic NIP-35 torrents
+without that explicit discriminator are not admitted as AI models or datasets;
+general search engines can display them separately.
 
 | Kind | Meaning | ORBSTR use |
 |---|---|---|
