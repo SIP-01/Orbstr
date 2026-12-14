@@ -64,23 +64,23 @@ test("Orbstr social previews publish complete Open Graph and Twitter metadata", 
   const site = JSON.parse(readFileSync(new URL("../src/lib/og/site.json", import.meta.url), "utf8"));
   const tags = grokOgHeadTags({ host: "www.orbstr.ai", site }).join("\\n");
 
-  assert.match(tags, /property="og:type" content="website"/);
-  assert.match(tags, /property="og:site_name" content="ORBSTR"/);
-  assert.match(tags, /property="og:description" content="Search engine for AI agents and tools\\. Powered by SIP-01 and Nostr\\."/);
-  assert.match(tags, /property="og:image" content="https:\\/\\/www\\.orbstr\\.ai\\/og\\.jpg"/);
-  assert.match(tags, /property="og:image:alt" content="ORBSTR — Nostr search for agents"/);
-  assert.match(tags, /name="twitter:title" content="ORBSTR"/);
-  assert.match(tags, /name="twitter:description"/);
-  assert.match(tags, /name="twitter:image" content="https:\\/\\/www\\.orbstr\\.ai\\/og\\.jpg"/);
-  assert.match(tags, /name="twitter:image:alt" content="ORBSTR — Nostr search for agents"/);
-  assert.match(tags, /property="og:image:type" content="image\\/jpeg"/);
+  assert.ok(tags.includes('property="og:type" content="website"'));
+  assert.ok(tags.includes('property="og:site_name" content="ORBSTR"'));
+  assert.ok(tags.includes('property="og:description" content="Search engine for AI agents and tools. Powered by SIP-01 and Nostr."'));
+  assert.ok(tags.includes('property="og:image" content="https://www.orbstr.ai/og.jpg"'));
+  assert.ok(tags.includes('property="og:image:alt" content="ORBSTR — Nostr search for agents"'));
+  assert.ok(tags.includes('name="twitter:title" content="ORBSTR"'));
+  assert.ok(tags.includes('name="twitter:description" content="Search engine for AI agents and tools. Powered by SIP-01 and Nostr."'));
+  assert.ok(tags.includes('name="twitter:image" content="https://www.orbstr.ai/og.jpg"'));
+  assert.ok(tags.includes('name="twitter:image:alt" content="ORBSTR — Nostr search for agents"'));
+  assert.ok(tags.includes('property="og:image:type" content="image/jpeg"'));
 });
 
 test("the website header uses the same Orbstr logo and descriptor as the app identity", () => {
   const ui = readFileSync(new URL("../src/components/ui.tsx", import.meta.url), "utf8");
   const favicon = readFileSync(new URL("../public/favicon.svg", import.meta.url), "utf8");
 
-  assert.match(ui, /src="\\/favicon\\.svg"/);
+  assert.ok(ui.includes('src="/favicon.svg"'));
   assert.match(ui, /size-9 shrink-0/);
   assert.match(ui, /Nostr search for agents/);
   assert.match(favicon, /#d6a15a/);
