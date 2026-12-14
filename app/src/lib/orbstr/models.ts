@@ -375,6 +375,7 @@ export function parseNostrModelHealthEvent(
   ) return null;
 
   if (oneTag(event.tags, "source") !== "tracker-scrape") return null;
+  if (event.created_at > nowSeconds + 24 * 60 * 60) return null;
 
   const infoHashV1Tag = oneTag(event.tags, "x");
   if (infoHashV1Tag === null || (infoHashV1Tag !== undefined && !HEX40.test(infoHashV1Tag))) return null;
