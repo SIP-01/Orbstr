@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { finalizeEvent, generateSecretKey } from "nostr-tools/pure";
-import { createNostrModelMagnet, parseNostrModelEvent } from "./models.ts";
+import { createNostrModelMagnet, mergeLatestModelHealth, parseNostrModelEvent, parseNostrModelHealthEvent } from "./models.ts";
 import { MODEL_RELAYS, writableRelays } from "./store.ts";
 
 function signedModelEvent(overrides: {
@@ -149,4 +149,106 @@ test("NostrFace model relays are query-only and never receive Orbstr publication
   const writePool = writableRelays(["wss://relay.nostrface.co", "wss://relay2.nostrface.co", "wss://relay.example.com"]);
   assert.deepEqual(writePool, ["wss://relay.example.com"]);
   assert.equal(MODEL_RELAYS.length, 2);
+});
+
+
+function signedOpenFaceEvent(overrides: { tags?: string[][]; createdAt?: number } = {}) {
+  const secretKey = generateSecretKey();
+  return finalizeEvent({
+    kind: 2003,
+    created_at: overrides.createdAt ?? 1_800_000_000,
+    content: "OpenFace native archive announcement",
+    tags: overrides.tags ?? [
+      ["title", "OpenFace Qwen Archive"],
+      ["d", "model:Example/Qwen-7B::0123456789abcdef"],
+      ["openface_repo", "model", "Example/Qwen-7B", "", "0123456789abcdef"],
+      ["btmh", "1220" + "b".repeat(64)],
+      ["size", "1024"],
+      ["t", "openface"],
+      ["t", "openface:model:example/qwen-7b"],
+      ["t", "model"],
+      ["t", "gguf"],
+      ["file", "model.gguf", "1024", "", "c".repeat(64)],
+      ["webseed", "https://openface.co/ws/model/Example/Qwen-7B/0123456789abcdef/"],
+    ],
+  }, secretKey);
+}
+
+function signedScrapeEvent(options: {
+  createdAt?: number;
+  seeders?: number;
+  infoHashV1?: string;
+  source?: string;
+} = {}) {
+  const secretKey = generateSecretKey();
+  return finalizeEvent({
+    kind: 2005,
+    created_at: options.createdAt ?? 1_800_000_000,
+    content: "",
+    tags: [
+      ["source", options.source ?? "tracker-scrape"],
+      ["x", options.infoHashV1 ?? "a".repeat(40)],
+      ["i", "btmh:1220" + "b".repeat(64)],
+      ["t", "example/qwen-7b"],
+      ["seeders", String(options.seeders ?? 12)],
+      ["leechers", "3"],
+      ["completed", "40"],
+      ["tracker", "udp://tracker.example.com:6969/announce"],
+    ],
+  }, secretKey);
+}
+
+test("parses OpenFace native kind-2003 events, including v2-only hashes and inline file SHA-256", () => {
+  const parsed = parseNostrModelEvent(signedOpenFaceEvent(), 1_800_000_100);
+  assert.ok(parsed);
+  assert.equal(parsed.source, "openface");
+  assert.equal(parsed.type, "model");
+  assert.equal(parsed.modelId, "Example/Qwen-7B");
+  assert.equal(parsed.revision, "0123456789abcdef");
+  assert.equal(parsed.infoHashV1, undefined);
+  assert.equal(parsed.infoHashV2, "b".repeat(64));
+  assert.equal(parsed.files[0]?.sha256, "c".repeat(64));
+  assert.deepEqual(parsed.formats, ["gguf"]);
+  assert.match(createNostrModelMagnet(parsed), /xt=urn:btmh:1220/);
+  assert.doesNotMatch(createNostrModelMagnet(parsed), /xt=urn:btih/);
+});
+
+test("rejects OpenFace records whose repository identity conflicts with the d tag", () => {
+  const event = signedOpenFaceEvent({
+    tags: [
+      ["title", "Mismatched OpenFace record"],
+      ["d", "model:Another/Repo::0123456789abcdef"],
+      ["openface_repo", "model", "Example/Qwen-7B", "", "0123456789abcdef"],
+      ["btmh", "1220" + "b".repeat(64)],
+    ],
+  });
+  assert.equal(parseNostrModelEvent(event, 1_800_000_100), null);
+});
+
+test("parses signed kind-2005 tracker scrape reports and keeps them distinct from seed-status events", () => {
+  const parsed = parseNostrModelHealthEvent(signedScrapeEvent(), 1_800_000_100);
+  assert.ok(parsed);
+  assert.equal(parsed.source, "tracker-scrape");
+  assert.equal(parsed.seeders, 12);
+  assert.equal(parsed.leechers, 3);
+  assert.equal(parsed.completed, 40);
+  assert.equal(parsed.infoHashV2, "b".repeat(64));
+  assert.equal(
+    parseNostrModelHealthEvent(signedScrapeEvent({ source: "seed-status" }), 1_800_000_100),
+    null,
+  );
+});
+
+test("attaches only the newest matching scrape report and does not trust a mismatched model ID", () => {
+  const model = parseNostrModelEvent(signedModelEvent(), 1_800_000_100);
+  assert.ok(model);
+  const oldReport = signedScrapeEvent({ createdAt: 1_800_000_010, seeders: 4 });
+  const newReport = signedScrapeEvent({ createdAt: 1_800_000_090, seeders: 23 });
+  const [updated] = mergeLatestModelHealth([model], [oldReport, newReport], 1_800_000_100);
+  assert.equal(updated?.health?.seeders, 23);
+  assert.equal(updated?.health?.createdAt, 1_800_000_090);
+
+  const unrelated = signedScrapeEvent({ infoHashV1: "d".repeat(40), seeders: 99 });
+  const [unchanged] = mergeLatestModelHealth([model], [unrelated], 1_800_000_100);
+  assert.equal(unchanged?.health, undefined);
 });
