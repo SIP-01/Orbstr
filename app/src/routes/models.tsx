@@ -140,9 +140,10 @@ function Models() {
 
       <Panel className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-muted">
-            {snap.live.scanning ? "Scanning relays for signed kind-2003 events…" : `${snap.live.models.length} verified event(s) · ${modelCount} model(s) · ${datasetCount} dataset(s)`}
-          </p>
+          <div className="text-sm text-muted">
+            <p>{snap.live.scanning ? "Scanning relays for signed kind-2003 events…" : `${snap.live.models.length} latest verified listing(s) · ${modelCount} model(s) · ${datasetCount} dataset(s)`}</p>
+            <p className="mt-1 text-xs">{snap.live.scannedAt ? `Last scan completed ${new Date(snap.live.scannedAt).toLocaleTimeString()}` : "Automatic relay refresh starts when Orbstr opens"} · refreshes every 5 minutes while open</p>
+          </div>
           <div className="flex gap-2">
             {(["all", "model", "dataset"] as const).map((value) => (
               <button

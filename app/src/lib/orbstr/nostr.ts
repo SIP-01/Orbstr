@@ -1,6 +1,6 @@
 import { assertRelayAcceptance, buildCapabilityEvent, parseCapabilityEvent, WEB_INDEX_KIND, HANDLER_KIND, CAPABILITY_KIND, type CapabilityInput } from "./protocol";
 import { parseAnnouncedAgent, DVM_KIND_LIST, jobKinds, isVerifiedAndUnexpiredNostrEvent } from "./dvm";
-import { NIP35_MODEL_KIND, parseNostrModelEvent } from "./models";
+import { NIP35_MODEL_KIND, parseNostrModelEvent, type NostrModel } from "./models";
 import { currentRelays, DIRECTORY_RELAYS, setLive, upsertLocal, writableRelays, type HandlerHit, type ObservationHit, type RelayNote } from "./store";
 
 export interface SignedEvent {
@@ -108,7 +108,7 @@ async function runScan(): Promise<ScanResult> {
         }
         const filters: Array<{ kinds: number[]; limit: number; search?: string; "#k"?: string[] }> = [
           { kinds: [CAPABILITY_KIND], limit: 40 },
-          { kinds: [NIP35_MODEL_KIND], limit: 100 },
+          { kinds: [NIP35_MODEL_KIND], limit: 5_000 },
           { kinds: [WEB_INDEX_KIND], limit: 12 },
           { kinds: [16919], limit: 12 },
         ];
@@ -140,7 +140,7 @@ async function runScan(): Promise<ScanResult> {
 
     const seen = new Set<string>();
     const capabilities = [];
-    const models = [];
+    const modelsById = new Map<string, NostrModel>();
     const handlers: HandlerHit[] = [];
     const observations: ObservationHit[] = [];
     const crawlerKeys = new Set<string>();
@@ -153,7 +153,12 @@ async function runScan(): Promise<ScanResult> {
 
         if (event.kind === NIP35_MODEL_KIND) {
           const model = parseNostrModelEvent(event);
-          if (model) models.push(model);
+          if (model) {
+            // Keep the newest signed release for each publisher/model identity.
+            const key = `${model.pubkey}:${model.type}:${model.modelId}`;
+            const current = modelsById.get(key);
+            if (!current || model.createdAt > current.createdAt) modelsById.set(key, model);
+          }
           continue;
         }
         if (!isVerifiedAndUnexpiredNostrEvent(event)) continue;
@@ -214,7 +219,7 @@ async function runScan(): Promise<ScanResult> {
 
     setLive({
       capabilities,
-      models,
+      models: [...modelsById.values()],
       handlers: handlers.slice(0, 12),
       observations: observations.slice(0, 24),
       notes: settled.map((item) => item.note),
@@ -222,7 +227,7 @@ async function runScan(): Promise<ScanResult> {
       scannedAt: Date.now(),
       crawlers: crawlerKeys.size,
     });
-    return { capabilities: capabilities.length, models: models.length, handlers: handlers.length, observations: observations.length };
+    return { capabilities: capabilities.length, models: modelsById.size, handlers: handlers.length, observations: observations.length };
   } catch (error) {
     const detail = error instanceof Error ? error.message : "unavailable";
     setLive({
