@@ -170,6 +170,7 @@ function signedOpenFaceEvent(overrides: { tags?: string[][]; createdAt?: number 
       ["t", "gguf"],
       ["file", "model.gguf", "1024", "", "c".repeat(64)],
       ["webseed", "https://openface.co/ws/model/Example/Qwen-7B/0123456789abcdef/"],
+      ["webseed", "https://huggingface.co/Example/Qwen-7B/resolve/0123456789abcdef/"],
     ],
   }, secretKey);
 }
@@ -210,8 +211,10 @@ test("parses OpenFace native kind-2003 events, including v2-only hashes and inli
   assert.equal(parsed.infoHashV2, "b".repeat(64));
   assert.equal(parsed.files[0]?.sha256, "c".repeat(64));
   assert.deepEqual(parsed.formats, ["gguf"]);
+  assert.equal(parsed.webSeeds.find((seed) => seed.url.includes("huggingface.co"))?.flat, true);
   assert.match(createNostrModelMagnet(parsed), /xt=urn:btmh:1220/);
   assert.doesNotMatch(createNostrModelMagnet(parsed), /xt=urn:btih/);
+  assert.doesNotMatch(createNostrModelMagnet(parsed), /huggingface/);
 });
 
 test("rejects OpenFace records whose repository identity conflicts with the d tag", () => {
