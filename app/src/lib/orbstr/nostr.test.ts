@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseNostrFaceRelayRecord } from "./nostr.ts";
+import { parseNostrFaceRelayRecord } from "./relayDiscovery.ts";
 
 const NOSTRFACE_PUBKEY = "abab7fb1838a7aa61cedb1398107651aba219b79c5835eb0c70b58a676d46742";
 
