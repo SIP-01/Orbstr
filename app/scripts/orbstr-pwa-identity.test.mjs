@@ -5,6 +5,7 @@ import {
   renderInstallPageHtml,
   renderWebManifest,
   grokOgHeadTags,
+  injectGrokPwaHead,
 } from "./grok-pwa-shared.mjs";
 
 const APP_NAME = "ORBSTR";
@@ -20,11 +21,11 @@ test("custom-domain PWA manifest uses the configured Orbstr name and icon", () =
   assert.equal(manifest.theme_color, "#10110e");
   assert.notEqual(manifest.name, "Grok App");
   assert.deepEqual(manifest.icons, [
-    { src: "/__grok/icon-180.png", sizes: "180x180", type: "image/png" },
-    { src: "/__grok/icon-192.png", sizes: "192x192", type: "image/png" },
-    { src: "/__grok/icon-512.png", sizes: "512x512", type: "image/png" },
+    { src: "/icon-180.png", sizes: "180x180", type: "image/png" },
+    { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
+    { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
     {
-      src: "/__grok/icon-512-maskable.png",
+      src: "/icon-512-maskable.png",
       sizes: "512x512",
       type: "image/png",
       purpose: "maskable",
@@ -33,7 +34,7 @@ test("custom-domain PWA manifest uses the configured Orbstr name and icon", () =
 });
 
 test("Orbstr PWA icon is a real 180 by 180 PNG asset", () => {
-  const icon = readFileSync(new URL("../public/__grok/icon-180.png", import.meta.url));
+  const icon = readFileSync(new URL("../public/icon-180.png", import.meta.url));
 
   assert.deepEqual(
     [...icon.subarray(0, 8)],
@@ -99,6 +100,18 @@ test("custom-domain iOS install page uses the configured Orbstr name", () => {
   assert.doesNotMatch(html, /\{\{APP_NAME\}\}/);
 });
 
+test("Orbstr head injection uses its own manifest and removes all Grok runtime chrome", () => {
+  const html = injectGrokPwaHead(
+    '<!doctype html><html><head><title>ORBSTR</title><script src="https://grok.com/grok-app-builder/extensions.js" defer></script></head><body></body></html>',
+    { host: "www.orbstr.ai", appName: APP_NAME, site: { title: APP_NAME } },
+  );
+
+  assert.ok(html.includes('rel="manifest" href="/manifest.webmanifest"'));
+  assert.ok(html.includes('rel="apple-touch-icon" href="/icon-180.png"'));
+  assert.ok(html.includes('name="apple-mobile-web-app-title" content="ORBSTR"'));
+  assert.doesNotMatch(html, /grok-app-builder|grok-project-id|grok:app_id/i);
+});
+
 test("development and deployed PWA handlers pass the app's configured title", () => {
   const plugin = readFileSync(new URL("./grok-pwa-plugin.mjs", import.meta.url), "utf8");
   const middleware = readFileSync(
@@ -107,6 +120,8 @@ test("development and deployed PWA handlers pass the app's configured title", ()
   );
 
   assert.match(plugin, /snapshotOgIdentity\(root\)\.site\?\.title/);
+  assert.match(plugin, /pathOnly === "\/manifest\.webmanifest"/);
+  assert.match(middleware, /path === "\/manifest\.webmanifest"/);
   assert.match(middleware, /renderWebManifest\(requestHost\(event\),\s*grokOgIdentity\.site\?\.title\)/);
   assert.match(middleware, /appName:\s*grokOgIdentity\.site\?\.title/);
 });
