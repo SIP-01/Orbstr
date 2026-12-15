@@ -1,6 +1,6 @@
 import { assertRelayAcceptance, buildCapabilityEvent, endpointAllowed, parseCapabilityEvent, WEB_INDEX_KIND, HANDLER_KIND, CAPABILITY_KIND, type CapabilityInput } from "./protocol";
 import { parseAnnouncedAgent, DVM_KIND_LIST, jobKinds, isVerifiedAndUnexpiredNostrEvent, type AnnouncementEvent } from "./dvm";
-import { mergeLatestModelHealth, NIP35_HEALTH_KIND, NIP35_MODEL_KIND, parseNostrModelEvent, type NostrModel } from "./models";
+import { mergeLatestModelHealth, mergeNostrModelCatalogues, NIP35_HEALTH_KIND, NIP35_MODEL_KIND, parseNostrModelEvent, type NostrModel } from "./models";
 import { currentLive, currentRelays, DIRECTORY_RELAYS, MODEL_RELAYS, setLive, setScanning, upsertLocal, writableRelays, type HandlerHit, type ObservationHit, type RelayNote } from "./store";
 
 export interface SignedEvent {
@@ -124,6 +124,72 @@ async function discoverOpenFaceRelays(): Promise<string[]> {
   } finally {
     clearTimeout(timeout);
   }
+}
+
+interface RelayEventQueryResult {
+  events: AnnouncementEvent[];
+  complete: boolean;
+  error?: string;
+}
+
+/** Query a relay and distinguish a real Nostr EOSE from a client-side timeout. */
+function queryRelayEvents(
+  url: string,
+  filter: { kinds: number[]; limit: number },
+  timeoutMs: number,
+): Promise<RelayEventQueryResult> {
+  return new Promise((resolve) => {
+    const events: AnnouncementEvent[] = [];
+    const subscriptionId = "orbstr-" + filter.kinds.join("-") + "-" + crypto.randomUUID();
+    let socket: WebSocket | null = null;
+    let finished = false;
+    const finish = (complete: boolean, error?: string) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timeout);
+      try {
+        if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) socket.close();
+      } catch {
+        // The socket may already have closed.
+      }
+      resolve({ events, complete, ...(error ? { error } : {}) });
+    };
+    const timeout = setTimeout(() => finish(false, "relay query timed out before EOSE"), timeoutMs);
+    try {
+      socket = new WebSocket(url);
+      socket.addEventListener("open", () => {
+        try {
+          socket?.send(JSON.stringify(["REQ", subscriptionId, filter]));
+        } catch {
+          finish(false, "could not send relay query");
+        }
+      });
+      socket.addEventListener("message", (message) => {
+        try {
+          const frame = JSON.parse(String(message.data)) as unknown[];
+          if (!Array.isArray(frame) || frame[1] !== subscriptionId) return;
+          if (frame[0] === "EVENT") {
+            const event = frame[2] as AnnouncementEvent | undefined;
+            if (event && typeof event === "object" && typeof event.kind === "number" &&
+              typeof event.content === "string" && Array.isArray(event.tags) &&
+              typeof event.created_at === "number" && typeof event.pubkey === "string") events.push(event);
+          } else if (frame[0] === "EOSE") {
+            finish(true);
+          } else if (frame[0] === "CLOSED") {
+            finish(false, typeof frame[2] === "string" ? frame[2] : "relay closed the query");
+          }
+        } catch {
+          // Ignore malformed frames.
+        }
+      });
+      socket.addEventListener("error", () => finish(false, "relay WebSocket error"));
+      socket.addEventListener("close", () => {
+        if (!finished) finish(false, "relay closed before EOSE");
+      });
+    } catch (error) {
+      finish(false, error instanceof Error ? error.message : "could not open relay WebSocket");
+    }
+  });
 }
 
 export interface ScanResult {
