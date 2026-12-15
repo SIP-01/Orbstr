@@ -1,4 +1,5 @@
 import { assertRelayAcceptance, buildCapabilityEvent, endpointAllowed, parseCapabilityEvent, WEB_INDEX_KIND, HANDLER_KIND, CAPABILITY_KIND, type CapabilityInput } from "./protocol";
+import { parseNostrFaceRelayRecord } from "./relayDiscovery.ts";
 import { parseAnnouncedAgent, DVM_KIND_LIST, jobKinds, isVerifiedAndUnexpiredNostrEvent, type AnnouncementEvent } from "./dvm";
 import { mergeLatestModelHealth, mergeNostrModelCatalogues, NIP35_HEALTH_KIND, NIP35_MODEL_KIND, parseNostrModelEvent, type NostrModel } from "./models";
 import { currentLive, currentRelays, DIRECTORY_RELAYS, MODEL_RELAYS, setLive, setScanning, upsertLocal, writableRelays, type HandlerHit, type ObservationHit, type RelayNote } from "./store";
@@ -76,8 +77,14 @@ export async function publishCapability(input: CapabilityInput) {
 const SEARCH_RELAYS = new Set(["wss://relay.nostr.band", "wss://relay.ditto.pub", "wss://relay.noswhere.com"]);
 
 const OPENFACE_NIP05_URL = "https://openface.co/.well-known/nostr.json?name=archive";
-const OPENFACE_RELAY_CACHE_MS = 15 * 60 * 1000;
+const NOSTRFACE_NIP05_URL = "https://nostrface.co/.well-known/nostr.json?name=_";
+const SOURCE_RELAY_CACHE_MS = 15 * 60 * 1000;
 let openFaceRelayCache: { expiresAt: number; relays: string[] } = { expiresAt: 0, relays: [] };
+let nostrFaceRelayCache: { expiresAt: number; relays: string[] } = {
+  expiresAt: 0,
+  relays: [...MODEL_RELAYS],
+};
+
 
 /**
  * Discover OpenFace's operator-configured relays through its public NIP-05 record.
@@ -92,6 +99,7 @@ async function discoverOpenFaceRelays(): Promise<string[]> {
     const response = await fetch(OPENFACE_NIP05_URL, {
       method: "GET",
       cache: "no-store",
+      redirect: "error",
       headers: { Accept: "application/json" },
       signal: controller.signal,
     });
@@ -114,13 +122,51 @@ async function discoverOpenFaceRelays(): Promise<string[]> {
         }))]
       : [];
 
-    openFaceRelayCache = { expiresAt: Date.now() + OPENFACE_RELAY_CACHE_MS, relays };
+    openFaceRelayCache = { expiresAt: Date.now() + SOURCE_RELAY_CACHE_MS, relays };
     return relays;
   } catch {
     // Keep the last known relay set through a temporary NIP-05 outage.
     // Retry soon, but continue querying the last known read-only relays.
     const lastKnownRelays = openFaceRelayCache.relays;
     openFaceRelayCache = { expiresAt: Date.now() + 60_000, relays: lastKnownRelays };
+    return lastKnownRelays;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+/**
+ * Discover NostrFace's public relay set through its root NIP-05 record.
+ * The bundled MODEL_RELAYS remain a last-known fallback if DNS/NIP-05 is down.
+ */
+async function discoverNostrFaceRelays(): Promise<string[]> {
+  if (Date.now() < nostrFaceRelayCache.expiresAt) return nostrFaceRelayCache.relays;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 4_000);
+  try {
+    const response = await fetch(NOSTRFACE_NIP05_URL, {
+      method: "GET",
+      cache: "no-store",
+      redirect: "error",
+      headers: { Accept: "application/json" },
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new Error("NostrFace NIP-05 discovery returned HTTP " + response.status);
+
+    const record = await response.json() as unknown;
+    const relays = parseNostrFaceRelayRecord(record);
+    if (relays.length === 0) throw new Error("NostrFace NIP-05 record contained no usable public WSS relays");
+
+    nostrFaceRelayCache = { expiresAt: Date.now() + SOURCE_RELAY_CACHE_MS, relays };
+    return relays;
+  } catch {
+    // Preserve the last successful NIP-05 set through a temporary outage.
+    // On first use, the previous hardcoded public relays remain the fallback.
+    const lastKnownRelays = nostrFaceRelayCache.relays.length > 0
+      ? nostrFaceRelayCache.relays
+      : [...MODEL_RELAYS];
+    nostrFaceRelayCache = { expiresAt: Date.now() + 60_000, relays: lastKnownRelays };
     return lastKnownRelays;
   } finally {
     clearTimeout(timeout);
@@ -227,11 +273,14 @@ export function scanRelays(): Promise<ScanResult> {
 
 async function runScan(): Promise<ScanResult> {
   const configuredRelays = currentRelays();
-  const openFaceRelays = await discoverOpenFaceRelays();
-  const relays = [...new Set([...configuredRelays, ...openFaceRelays])];
+  const [openFaceRelays, nostrFaceRelays] = await Promise.all([
+    discoverOpenFaceRelays(),
+    discoverNostrFaceRelays(),
+  ]);
+  const relays = [...new Set([...configuredRelays, ...nostrFaceRelays, ...openFaceRelays])];
   // NostrFace operates the tracker-scrape feed; OpenFace supplies model announcements.
-  const scrapeRelays = new Set(MODEL_RELAYS);
-  const modelSourceRelays = new Set([...MODEL_RELAYS, ...openFaceRelays]);
+  const scrapeRelays = new Set(nostrFaceRelays);
+  const modelSourceRelays = new Set([...MODEL_RELAYS, ...nostrFaceRelays, ...openFaceRelays]);
   const previousLive = currentLive();
 
   // Keep the last good catalogue visible while a refresh is in flight.
