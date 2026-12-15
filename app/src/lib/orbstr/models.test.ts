@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { finalizeEvent, generateSecretKey } from "nostr-tools/pure";
-import { createNostrModelMagnet, mergeLatestModelHealth, parseNostrModelEvent, parseNostrModelHealthEvent } from "./models.ts";
+import { createNostrModelMagnet, mergeLatestModelHealth, mergeNostrModelCatalogues, parseNostrModelEvent, parseNostrModelHealthEvent } from "./models.ts";
 import { MODEL_RELAYS, writableRelays } from "./store.ts";
 
 function signedModelEvent(overrides: {
@@ -259,4 +259,47 @@ test("attaches only the newest matching scrape report and does not trust a misma
   const unrelated = signedScrapeEvent({ infoHashV1: "d".repeat(40), infoHashV2: "b".repeat(64), seeders: 99 });
   const [unchanged] = mergeLatestModelHealth([model], [unrelated], 1_800_000_100);
   assert.equal(unchanged?.health, undefined);
+});
+
+
+test("matches v2-only OpenFace models against dual-hash scrape reports", () => {
+  const model = parseNostrModelEvent(signedOpenFaceEvent(), 1_800_000_100);
+  assert.ok(model);
+  assert.equal(model.infoHashV1, undefined);
+  const report = signedScrapeEvent({
+    infoHashV1: "a".repeat(40),
+    infoHashV2: "b".repeat(64),
+    seeders: 17,
+  });
+  const [updated] = mergeLatestModelHealth([model], [report], 1_800_000_100);
+  assert.equal(updated?.health?.seeders, 17);
+});
+
+test("keeps a newer carried scrape report when a partial relay response returns an older one", () => {
+  const model = parseNostrModelEvent(signedModelEvent(), 1_800_000_100);
+  assert.ok(model);
+  const newer = signedScrapeEvent({ createdAt: 1_800_000_090, seeders: 23 });
+  const older = signedScrapeEvent({ createdAt: 1_800_000_010, seeders: 4 });
+  const [withNewer] = mergeLatestModelHealth([model], [newer], 1_800_000_100);
+  const [afterPartialRefresh] = mergeLatestModelHealth([withNewer!], [older], 1_800_000_100);
+  assert.equal(afterPartialRefresh?.health?.seeders, 23);
+  assert.equal(afterPartialRefresh?.health?.createdAt, 1_800_000_090);
+});
+
+test("preserves old catalogue entries during partial source-relay failures while preferring newer copies", () => {
+  const oldEntry = parseNostrModelEvent(signedOpenFaceEvent({ createdAt: 1_799_999_900 }), 1_800_000_100);
+  const updatedEntry = parseNostrModelEvent(signedOpenFaceEvent({ createdAt: 1_800_000_000 }), 1_800_000_100);
+  assert.ok(oldEntry);
+  assert.ok(updatedEntry);
+  const preserved = mergeNostrModelCatalogues([], [oldEntry]);
+  assert.equal(preserved.length, 1);
+  const merged = mergeNostrModelCatalogues([updatedEntry], [oldEntry]);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0]?.createdAt, 1_800_000_000);
+});
+
+test("includes the exact torrent payload size in generated magnet links", () => {
+  const model = parseNostrModelEvent(signedModelEvent(), 1_800_000_100);
+  assert.ok(model);
+  assert.match(createNostrModelMagnet(model), /xl=1024/);
 });

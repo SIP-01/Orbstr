@@ -1,6 +1,6 @@
 import { assertRelayAcceptance, buildCapabilityEvent, endpointAllowed, parseCapabilityEvent, WEB_INDEX_KIND, HANDLER_KIND, CAPABILITY_KIND, type CapabilityInput } from "./protocol";
 import { parseAnnouncedAgent, DVM_KIND_LIST, jobKinds, isVerifiedAndUnexpiredNostrEvent, type AnnouncementEvent } from "./dvm";
-import { mergeLatestModelHealth, NIP35_HEALTH_KIND, NIP35_MODEL_KIND, parseNostrModelEvent, type NostrModel } from "./models";
+import { mergeLatestModelHealth, mergeNostrModelCatalogues, NIP35_HEALTH_KIND, NIP35_MODEL_KIND, parseNostrModelEvent, type NostrModel } from "./models";
 import { currentLive, currentRelays, DIRECTORY_RELAYS, MODEL_RELAYS, setLive, setScanning, upsertLocal, writableRelays, type HandlerHit, type ObservationHit, type RelayNote } from "./store";
 
 export interface SignedEvent {
@@ -117,13 +117,80 @@ async function discoverOpenFaceRelays(): Promise<string[]> {
     openFaceRelayCache = { expiresAt: Date.now() + OPENFACE_RELAY_CACHE_MS, relays };
     return relays;
   } catch {
-    // Cache a short negative result to avoid repeatedly hitting NIP-05 during
-    // a relay outage; the next scheduled scan retries automatically.
-    openFaceRelayCache = { expiresAt: Date.now() + 60_000, relays: [] };
-    return [];
+    // Keep the last known relay set through a temporary NIP-05 outage.
+    // Retry soon, but continue querying the last known read-only relays.
+    const lastKnownRelays = openFaceRelayCache.relays;
+    openFaceRelayCache = { expiresAt: Date.now() + 60_000, relays: lastKnownRelays };
+    return lastKnownRelays;
   } finally {
     clearTimeout(timeout);
   }
+}
+
+interface RelayEventQueryResult {
+  events: AnnouncementEvent[];
+  complete: boolean;
+  error?: string;
+}
+
+/** Query a relay and distinguish a real Nostr EOSE from a client-side timeout. */
+function queryRelayEvents(
+  url: string,
+  filter: { kinds: number[]; limit: number },
+  timeoutMs: number,
+): Promise<RelayEventQueryResult> {
+  return new Promise((resolve) => {
+    const events: AnnouncementEvent[] = [];
+    const subscriptionId = "orbstr-" + filter.kinds.join("-") + "-" + crypto.randomUUID();
+    let socket: WebSocket | null = null;
+    let finished = false;
+    const finish = (complete: boolean, error?: string) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timeout);
+      try {
+        if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) socket.close();
+      } catch {
+        // The socket may already have closed.
+      }
+      resolve({ events, complete, ...(error ? { error } : {}) });
+    };
+    const timeout = setTimeout(() => finish(false, "relay query timed out before EOSE"), timeoutMs);
+    try {
+      socket = new WebSocket(url);
+      socket.addEventListener("open", () => {
+        try {
+          socket?.send(JSON.stringify(["REQ", subscriptionId, filter]));
+        } catch {
+          finish(false, "could not send relay query");
+        }
+      });
+      socket.addEventListener("message", (message) => {
+        try {
+          const frame = JSON.parse(String(message.data)) as unknown[];
+          if (!Array.isArray(frame) || frame[1] !== subscriptionId) return;
+          if (frame[0] === "EVENT") {
+            const event = frame[2] as AnnouncementEvent | undefined;
+            if (event && typeof event === "object" && typeof event.kind === "number" &&
+              typeof event.content === "string" && Array.isArray(event.tags) &&
+              typeof event.created_at === "number" && typeof event.pubkey === "string") events.push(event);
+          } else if (frame[0] === "EOSE") {
+            finish(true);
+          } else if (frame[0] === "CLOSED") {
+            finish(false, typeof frame[2] === "string" ? frame[2] : "relay closed the query");
+          }
+        } catch {
+          // Ignore malformed frames.
+        }
+      });
+      socket.addEventListener("error", () => finish(false, "relay WebSocket error"));
+      socket.addEventListener("close", () => {
+        if (!finished) finish(false, "relay closed before EOSE");
+      });
+    } catch (error) {
+      finish(false, error instanceof Error ? error.message : "could not open relay WebSocket");
+    }
+  });
 }
 
 export interface ScanResult {
@@ -162,7 +229,8 @@ async function runScan(): Promise<ScanResult> {
   const configuredRelays = currentRelays();
   const openFaceRelays = await discoverOpenFaceRelays();
   const relays = [...new Set([...configuredRelays, ...openFaceRelays])];
-  const scrapeRelays = new Set([...MODEL_RELAYS, ...openFaceRelays]);
+  // NostrFace operates the tracker-scrape feed; OpenFace supplies model announcements.
+  const scrapeRelays = new Set(MODEL_RELAYS);
   const modelSourceRelays = new Set([...MODEL_RELAYS, ...openFaceRelays]);
   const previousLive = currentLive();
 
@@ -173,30 +241,53 @@ async function runScan(): Promise<ScanResult> {
   try {
     const settled = await Promise.all(
       relays.map(async (url) => {
-        try {
-          await pool.ensureRelay(url, { connectionTimeout: 5000 });
-        } catch (error) {
-          const detail = error instanceof Error ? error.message : "unreachable";
-          return { note: { url, state: "fail" as const, detail }, events: [] as AnnouncementEvent[] };
+        const isModelSource = modelSourceRelays.has(url);
+        const [modelResult, scrapeResult] = isModelSource
+          ? await Promise.all([
+              queryRelayEvents(url, { kinds: [NIP35_MODEL_KIND], limit: 5_000 }, 25_000),
+              scrapeRelays.has(url)
+                ? queryRelayEvents(url, { kinds: [NIP35_HEALTH_KIND], limit: 5_000 }, 10_000)
+                : Promise.resolve({ events: [], complete: true } satisfies RelayEventQueryResult),
+            ])
+          : [
+              { events: [], complete: true } satisfies RelayEventQueryResult,
+              { events: [], complete: true } satisfies RelayEventQueryResult,
+            ];
+
+        const sourceEvents = [...modelResult.events, ...scrapeResult.events];
+        if (isModelSource && !modelResult.complete) {
+          return {
+            note: { url, state: "fail" as const, detail: modelResult.error || "model feed incomplete (no EOSE)" },
+            events: sourceEvents,
+            modelQuerySucceeded: false,
+          };
         }
+
+        if (!isModelSource) {
+          try {
+            await pool.ensureRelay(url, { connectionTimeout: 5000 });
+          } catch (error) {
+            const detail = error instanceof Error ? error.message : "unreachable";
+            return {
+              note: { url, state: "fail" as const, detail },
+              events: [],
+              modelQuerySucceeded: true,
+            };
+          }
+        }
+
         const filters: Array<{ kinds: number[]; limit: number; search?: string; "#k"?: string[] }> = [
           { kinds: [CAPABILITY_KIND], limit: 40 },
-          { kinds: [NIP35_MODEL_KIND], limit: 5_000 },
           { kinds: [WEB_INDEX_KIND], limit: 12 },
           { kinds: [16919], limit: 12 },
         ];
-        // Kind 2005 is a NostrFace tracker-scrape / seed-status event family.
-        // Query it only on model/source relays to avoid needless traffic elsewhere.
-        if (scrapeRelays.has(url)) {
-          filters.push({ kinds: [NIP35_HEALTH_KIND], limit: 1_000 });
-        }
         if (DIRECTORY_RELAYS.includes(url)) {
           filters.push({ kinds: [HANDLER_KIND], "#k": DVM_KIND_LIST, limit: 40 });
         }
         if (SEARCH_RELAYS.has(url)) {
           filters.push({ kinds: [HANDLER_KIND], search: "DVM", limit: 20 });
         }
-        const events: AnnouncementEvent[] = [];
+        const events: AnnouncementEvent[] = [...sourceEvents];
         let failed = 0;
         await Promise.all(
           filters.map(async (filter) => {
@@ -208,11 +299,18 @@ async function runScan(): Promise<ScanResult> {
             }
           }),
         );
+        const sourceComplete = modelResult.complete && scrapeResult.complete;
         const note: RelayNote =
-          failed === filters.length
-            ? { url, state: "fail", detail: "no reply" }
+          failed === filters.length || (isModelSource && !sourceComplete)
+            ? {
+                url,
+                state: "fail",
+                detail: isModelSource && !sourceComplete
+                  ? "model feed complete; scrape feed partial (" + scrapeResult.events.length + " reports)"
+                  : "no reply",
+              }
             : { url, state: "ok", detail: events.length > 0 ? events.length + " events" : "connected" };
-        return { note, events };
+        return { note, events, modelQuerySucceeded: modelResult.complete };
       }),
     );
 
@@ -311,12 +409,13 @@ async function runScan(): Promise<ScanResult> {
       const previous = previousModelsByKey.get(key);
       return previous?.health ? { ...model, health: previous.health } : model;
     });
-    const anyModelSourceAvailable = settled.some((item) =>
-      modelSourceRelays.has(item.note.url) && item.note.state === "ok",
+    const modelSourceQueryFailed = settled.some((item) =>
+      modelSourceRelays.has(item.note.url) && !item.modelQuerySucceeded,
     );
-    // A total source-relay outage must not make the catalogue disappear.
-    const modelCandidates = !anyModelSourceAvailable && previousLive.models.length > 0
-      ? previousLive.models
+    // Merge partial relay results with the last known catalogue; a timeout
+    // from one source is not proof that its older listings were removed.
+    const modelCandidates = modelSourceQueryFailed && previousLive.models.length > 0
+      ? mergeNostrModelCatalogues(modelsWithPreviousHealth, previousLive.models)
       : modelsWithPreviousHealth;
     const models = mergeLatestModelHealth(modelCandidates, healthEvents);
     setLive({

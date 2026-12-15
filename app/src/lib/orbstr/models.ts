@@ -429,15 +429,40 @@ export function mergeLatestModelHealth(
   return models.map((model) => {
     const matching = health
       .filter((item) => {
-        const hasHash = Boolean(item.infoHashV1 || item.infoHashV2);
-        if (!hasHash) return item.modelId === model.modelId;
-        if (item.infoHashV1 && model.infoHashV1 !== item.infoHashV1) return false;
-        if (item.infoHashV2 && model.infoHashV2 !== item.infoHashV2) return false;
+        const comparableV1 = Boolean(item.infoHashV1 && model.infoHashV1);
+        const comparableV2 = Boolean(item.infoHashV2 && model.infoHashV2);
+        if (!comparableV1 && !comparableV2) {
+          return !item.infoHashV1 && !item.infoHashV2 && !model.infoHashV1 && !model.infoHashV2
+            && item.modelId === model.modelId;
+        }
+        if (comparableV1 && item.infoHashV1 !== model.infoHashV1) return false;
+        if (comparableV2 && item.infoHashV2 !== model.infoHashV2) return false;
         return true;
       })
       .sort((a, b) => b.createdAt - a.createdAt);
-    return matching[0] ? { ...model, health: matching[0] } : model;
+    const newest = matching[0];
+    if (model.health && (!newest || model.health.createdAt > newest.createdAt)) return model;
+    return newest ? { ...model, health: newest } : model;
   });
+}
+
+/** Preserve known listings when one or more source-relay kind-2003 queries are partial. */
+export function mergeNostrModelCatalogues(
+  currentModels: NostrModel[],
+  previousModels: NostrModel[],
+): NostrModel[] {
+  const keyOf = (model: NostrModel) => {
+    const hash = model.infoHashV2 || model.infoHashV1 || model.revision || model.eventId;
+    return model.type + ":" + model.modelId + ":" + hash;
+  };
+  const merged = new Map<string, NostrModel>();
+  for (const model of previousModels) merged.set(keyOf(model), model);
+  for (const model of currentModels) {
+    const key = keyOf(model);
+    const previous = merged.get(key);
+    if (!previous || model.createdAt >= previous.createdAt) merged.set(key, model);
+  }
+  return [...merged.values()].sort((a, b) => b.createdAt - a.createdAt);
 }
 
 export function createNostrModelMagnet(model: NostrModel): string {
@@ -445,6 +470,7 @@ export function createNostrModelMagnet(model: NostrModel): string {
   if (model.infoHashV1) parts.push("xt=urn:btih:" + model.infoHashV1);
   if (model.infoHashV2) parts.push("xt=urn:btmh:1220" + model.infoHashV2);
   if (model.modelId) parts.push("dn=" + encodeURIComponent(model.modelId));
+  if (model.totalSize > 0) parts.push("xl=" + model.totalSize);
   for (const tracker of model.trackers) parts.push("tr=" + encodeURIComponent(tracker));
   for (const seed of model.webSeeds) {
     if (!seed.flat) parts.push("ws=" + encodeURIComponent(seed.url));
