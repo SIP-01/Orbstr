@@ -408,12 +408,13 @@ async function runScan(): Promise<ScanResult> {
       const previous = previousModelsByKey.get(key);
       return previous?.health ? { ...model, health: previous.health } : model;
     });
-    const anyModelSourceAvailable = settled.some((item) =>
-      modelSourceRelays.has(item.note.url) && item.note.state === "ok",
+    const modelSourceQueryFailed = settled.some((item) =>
+      modelSourceRelays.has(item.note.url) && !item.modelQuerySucceeded,
     );
-    // A total source-relay outage must not make the catalogue disappear.
-    const modelCandidates = !anyModelSourceAvailable && previousLive.models.length > 0
-      ? previousLive.models
+    // Merge partial relay results with the last known catalogue; a timeout
+    // from one source is not proof that its older listings were removed.
+    const modelCandidates = modelSourceQueryFailed && previousLive.models.length > 0
+      ? mergeNostrModelCatalogues(modelsWithPreviousHealth, previousLive.models)
       : modelsWithPreviousHealth;
     const models = mergeLatestModelHealth(modelCandidates, healthEvents);
     setLive({
