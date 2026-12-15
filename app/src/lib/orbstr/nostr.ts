@@ -246,7 +246,7 @@ async function runScan(): Promise<ScanResult> {
           ? await Promise.all([
               queryRelayEvents(url, { kinds: [NIP35_MODEL_KIND], limit: 5_000 }, 25_000),
               scrapeRelays.has(url)
-                ? queryRelayEvents(url, { kinds: [NIP35_HEALTH_KIND], limit: 1_000 }, 10_000)
+                ? queryRelayEvents(url, { kinds: [NIP35_HEALTH_KIND], limit: 5_000 }, 10_000)
                 : Promise.resolve({ events: [], complete: true } satisfies RelayEventQueryResult),
             ])
           : [
