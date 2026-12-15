@@ -228,7 +228,8 @@ async function runScan(): Promise<ScanResult> {
   const configuredRelays = currentRelays();
   const openFaceRelays = await discoverOpenFaceRelays();
   const relays = [...new Set([...configuredRelays, ...openFaceRelays])];
-  const scrapeRelays = new Set([...MODEL_RELAYS, ...openFaceRelays]);
+  // NostrFace operates the tracker-scrape feed; OpenFace supplies model announcements.
+  const scrapeRelays = new Set(MODEL_RELAYS);
   const modelSourceRelays = new Set([...MODEL_RELAYS, ...openFaceRelays]);
   const previousLive = currentLive();
 
@@ -239,30 +240,53 @@ async function runScan(): Promise<ScanResult> {
   try {
     const settled = await Promise.all(
       relays.map(async (url) => {
-        try {
-          await pool.ensureRelay(url, { connectionTimeout: 5000 });
-        } catch (error) {
-          const detail = error instanceof Error ? error.message : "unreachable";
-          return { note: { url, state: "fail" as const, detail }, events: [] as AnnouncementEvent[] };
+        const isModelSource = modelSourceRelays.has(url);
+        const [modelResult, scrapeResult] = isModelSource
+          ? await Promise.all([
+              queryRelayEvents(url, { kinds: [NIP35_MODEL_KIND], limit: 5_000 }, 25_000),
+              scrapeRelays.has(url)
+                ? queryRelayEvents(url, { kinds: [NIP35_HEALTH_KIND], limit: 1_000 }, 10_000)
+                : Promise.resolve({ events: [], complete: true } satisfies RelayEventQueryResult),
+            ])
+          : [
+              { events: [], complete: true } satisfies RelayEventQueryResult,
+              { events: [], complete: true } satisfies RelayEventQueryResult,
+            ];
+
+        const sourceEvents = [...modelResult.events, ...scrapeResult.events];
+        if (isModelSource && !modelResult.complete) {
+          return {
+            note: { url, state: "fail" as const, detail: modelResult.error || "model feed incomplete (no EOSE)" },
+            events: sourceEvents,
+            modelQuerySucceeded: false,
+          };
         }
+
+        if (!isModelSource) {
+          try {
+            await pool.ensureRelay(url, { connectionTimeout: 5000 });
+          } catch (error) {
+            const detail = error instanceof Error ? error.message : "unreachable";
+            return {
+              note: { url, state: "fail" as const, detail },
+              events: [],
+              modelQuerySucceeded: true,
+            };
+          }
+        }
+
         const filters: Array<{ kinds: number[]; limit: number; search?: string; "#k"?: string[] }> = [
           { kinds: [CAPABILITY_KIND], limit: 40 },
-          { kinds: [NIP35_MODEL_KIND], limit: 5_000 },
           { kinds: [WEB_INDEX_KIND], limit: 12 },
           { kinds: [16919], limit: 12 },
         ];
-        // Kind 2005 is a NostrFace tracker-scrape / seed-status event family.
-        // Query it only on model/source relays to avoid needless traffic elsewhere.
-        if (scrapeRelays.has(url)) {
-          filters.push({ kinds: [NIP35_HEALTH_KIND], limit: 1_000 });
-        }
         if (DIRECTORY_RELAYS.includes(url)) {
           filters.push({ kinds: [HANDLER_KIND], "#k": DVM_KIND_LIST, limit: 40 });
         }
         if (SEARCH_RELAYS.has(url)) {
           filters.push({ kinds: [HANDLER_KIND], search: "DVM", limit: 20 });
         }
-        const events: AnnouncementEvent[] = [];
+        const events: AnnouncementEvent[] = [...sourceEvents];
         let failed = 0;
         await Promise.all(
           filters.map(async (filter) => {
@@ -274,11 +298,18 @@ async function runScan(): Promise<ScanResult> {
             }
           }),
         );
+        const sourceComplete = modelResult.complete && scrapeResult.complete;
         const note: RelayNote =
-          failed === filters.length
-            ? { url, state: "fail", detail: "no reply" }
+          failed === filters.length || (isModelSource && !sourceComplete)
+            ? {
+                url,
+                state: "fail",
+                detail: isModelSource && !sourceComplete
+                  ? "model feed complete; scrape feed partial (" + scrapeResult.events.length + " reports)"
+                  : "no reply",
+              }
             : { url, state: "ok", detail: events.length > 0 ? events.length + " events" : "connected" };
-        return { note, events };
+        return { note, events, modelQuerySucceeded: modelResult.complete };
       }),
     );
 
