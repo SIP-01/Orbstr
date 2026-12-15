@@ -98,11 +98,12 @@ export function parseNostrFaceRelayRecord(record: unknown): string[] {
 
   const relays = new Set<string>();
   for (const candidate of candidates) {
-    if (typeof candidate !== "string" || !candidate.trim().startsWith("wss://")) continue;
+    if (typeof candidate !== "string") continue;
     const endpoint = candidate.trim();
     if (!endpointAllowed(endpoint)) continue;
     try {
       const parsed = new URL(endpoint);
+      if (parsed.protocol !== "wss:") continue;
       const normalized = parsed.pathname === "/" && !parsed.search && !parsed.hash
         ? parsed.protocol + "//" + parsed.host
         : parsed.toString();
