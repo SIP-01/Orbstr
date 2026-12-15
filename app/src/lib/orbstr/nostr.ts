@@ -117,10 +117,11 @@ async function discoverOpenFaceRelays(): Promise<string[]> {
     openFaceRelayCache = { expiresAt: Date.now() + OPENFACE_RELAY_CACHE_MS, relays };
     return relays;
   } catch {
-    // Cache a short negative result to avoid repeatedly hitting NIP-05 during
-    // a relay outage; the next scheduled scan retries automatically.
-    openFaceRelayCache = { expiresAt: Date.now() + 60_000, relays: [] };
-    return [];
+    // Keep the last known relay set through a temporary NIP-05 outage.
+    // Retry soon, but continue querying the last known read-only relays.
+    const lastKnownRelays = openFaceRelayCache.relays;
+    openFaceRelayCache = { expiresAt: Date.now() + 60_000, relays: lastKnownRelays };
+    return lastKnownRelays;
   } finally {
     clearTimeout(timeout);
   }
