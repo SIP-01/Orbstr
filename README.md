@@ -135,3 +135,9 @@ The reference UI supports local discovery and publishing with a browser signer. 
 ## License
 
 MIT
+
+## Open Knowledge Vault
+
+[Open Knowledge Vault](https://open-knowledge-vault-sip-01.vercel.app/) is the SIP-01 ecosystem's rights-aware preservation workspace. Orbstr exposes a dedicated `/vault` entry point; Vault handles its own browser-local catalogue, signer-approved NIP-5A publication and verified Blossom storage.
+
+Keep the protocol boundaries explicit: SIP-01 kind 39697 is the web-observation index; Orbstr's companion kind 39698 describes capabilities; Vault NIP-5A events use kind 35128 (named-site manifest) and kind 5128 (snapshot). These are separate schemas and responsibilities. The Vault never needs an `nsec`; NIP-07/NIP-55 signers retain key custody. Only rights-cleared or explicitly authorized files may be replicated.
