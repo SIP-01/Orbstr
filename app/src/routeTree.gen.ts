@@ -14,6 +14,7 @@ import { Route as AgentsRouteImport } from './routes/agents'
 import { Route as MarketRouteImport } from './routes/market'
 import { Route as ModelsRouteImport } from './routes/models'
 import { Route as ProtocolRouteImport } from './routes/protocol'
+import { Route as VaultRouteImport } from './routes/vault'
 import { Route as PublishRouteImport } from './routes/publish'
 import { Route as RemoteloginsuccessRouteImport } from './routes/remoteloginsuccess'
 import { Route as ListingIdRouteImport } from './routes/listing.$id'
@@ -43,6 +44,11 @@ const ProtocolRoute = ProtocolRouteImport.update({
   path: '/protocol',
   getParentRoute: () => rootRouteImport,
 } as any)
+const VaultRoute = VaultRouteImport.update({
+  id: '/vault',
+  path: '/vault',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PublishRoute = PublishRouteImport.update({
   id: '/publish',
   path: '/publish',
@@ -65,6 +71,7 @@ export interface FileRoutesByFullPath {
   '/market': typeof MarketRoute
   '/models': typeof ModelsRoute
   '/protocol': typeof ProtocolRoute
+  '/vault': typeof VaultRoute
   '/publish': typeof PublishRoute
   '/remoteloginsuccess': typeof RemoteloginsuccessRoute
   '/listing/$id': typeof ListingIdRoute
@@ -75,6 +82,7 @@ export interface FileRoutesByTo {
   '/market': typeof MarketRoute
   '/models': typeof ModelsRoute
   '/protocol': typeof ProtocolRoute
+  '/vault': typeof VaultRoute
   '/publish': typeof PublishRoute
   '/remoteloginsuccess': typeof RemoteloginsuccessRoute
   '/listing/$id': typeof ListingIdRoute
@@ -86,6 +94,7 @@ export interface FileRoutesById {
   '/market': typeof MarketRoute
   '/models': typeof ModelsRoute
   '/protocol': typeof ProtocolRoute
+  '/vault': typeof VaultRoute
   '/publish': typeof PublishRoute
   '/remoteloginsuccess': typeof RemoteloginsuccessRoute
   '/listing/$id': typeof ListingIdRoute
@@ -98,6 +107,7 @@ export interface FileRouteTypes {
     | '/market'
     | '/models'
     | '/protocol'
+    | '/vault'
     | '/publish'
     | '/remoteloginsuccess'
     | '/listing/$id'
@@ -129,6 +139,7 @@ export interface RootRouteChildren {
   MarketRoute: typeof MarketRoute
   ModelsRoute: typeof ModelsRoute
   ProtocolRoute: typeof ProtocolRoute
+  VaultRoute: typeof VaultRoute
   PublishRoute: typeof PublishRoute
   RemoteloginsuccessRoute: typeof RemoteloginsuccessRoute
   ListingIdRoute: typeof ListingIdRoute
@@ -171,6 +182,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProtocolRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/vault': {
+      id: '/vault'
+      path: '/vault'
+      fullPath: '/vault'
+      preLoaderRoute: typeof VaultRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/publish': {
       id: '/publish'
       path: '/publish'
@@ -201,6 +219,7 @@ const rootRouteChildren: RootRouteChildren = {
   MarketRoute: MarketRoute,
   ModelsRoute: ModelsRoute,
   ProtocolRoute: ProtocolRoute,
+  VaultRoute: VaultRoute,
   PublishRoute: PublishRoute,
   RemoteloginsuccessRoute: RemoteloginsuccessRoute,
   ListingIdRoute: ListingIdRoute,
