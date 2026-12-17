@@ -40,6 +40,7 @@ const INTERNAL_NAV = [
   { to: "/publish", agent: "Publish", human: "Add" },
   { to: "/agents", agent: "Agents", human: "Help" },
   { to: "/protocol", agent: "Protocol", human: "How" },
+  { to: "/vault", agent: "Vault", human: "Preserve" },
 ] as const;
 
 // Web documents are searched by the companion SIP-01 client (kind 39697).
@@ -134,7 +135,7 @@ export function Shell({ children }: { children: ReactNode }) {
         style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}
         aria-label="Mobile navigation"
       >
-        <div className="mx-auto grid max-w-lg grid-cols-6 gap-1">
+        <div className="mx-auto grid max-w-lg grid-cols-7 gap-1">
           {localNav.map((item) => {
             const active = item.to === "/" ? path === "/" : path.startsWith(item.to);
             const label = human ? item.human : item.agent;
